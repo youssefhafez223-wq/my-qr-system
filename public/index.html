@@ -559,18 +559,11 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
           <label>QR <input id="designerQrColor" type="color" value="#a51e35" onchange="renderDesignerQR()"></label>
           <label>Background <input id="designerBgColor" type="color" value="#ffffff" onchange="renderDesignerQR()"></label>
         </div>
-        <h3>Shop logo</h3>
-        <input id="designerLogoUpload" class="designerUpload" type="file" accept="image/png,image/jpeg,image/webp" onchange="loadDesignerLogo(event)">
-        <button class="secondary" onclick="clearDesignerLogo()">Remove logo</button>
-        <h3>Logo placement</h3>
-        <div class="designerChoiceRow" id="designerLogoChoices">
-          <button class="designerChoice selected" onclick="setLogoMode('center',this)">Centered logo</button>
-          <button class="designerChoice" onclick="setLogoMode('integrated',this)">Integrated in design</button>
-        </div>
-        <p class="designerHint">The design is rendered locally in your browser. Always scan the exported image with another phone before printing; decorative effects and logos can affect readability.</p>
+        <p class="designerHint">Choose one of the 10 original floral references. The flowers are used as the visual texture inside the real QR modules. Save with Done, then use Generate QR Code in that QR row.</p>
         <div class="designerActions">
-          <button class="primary" onclick="downloadDesignerQR('full')">Download full design PNG</button>
-          <button class="secondary" onclick="downloadDesignerQR('transparent')">Download transparent QR PNG</button>
+          <button class="primary" onclick="downloadDesignerQR('full')">Download PNG</button>
+          <button class="secondary" onclick="downloadDesignerSVG()">Download SVG</button>
+          <button class="success" onclick="saveDesignerQR()">Done</button>
         </div>
       </div>
     </div>
@@ -849,9 +842,13 @@ async function loadQR() {
       status.textContent = item.is_active ? "Active" : "Disabled";
       status.className = "status";
       const actions = document.createElement("td");
+      const designBtn = document.createElement("button");
+      designBtn.className = "secondary";
+      designBtn.textContent = "Design QR Code";
+      designBtn.onclick = () => openQRDesigner(item.code);
       const qrBtn = document.createElement("button");
       qrBtn.className = "primary";
-      qrBtn.textContent = "Generate QR";
+      qrBtn.textContent = "Generate QR Code";
       qrBtn.onclick = () => showQR(item.code);
       const editBtn = document.createElement("button");
       editBtn.className = "secondary";
@@ -878,11 +875,7 @@ async function loadQR() {
       lockBtn.title = item.is_locked ? "Unlock QR code" : "Lock QR code";
       lockBtn.setAttribute("aria-label", lockBtn.title);
       lockBtn.onclick = () => setQrLock(item.code, !!item.is_locked);
-      const designBtn = document.createElement("button");
-      designBtn.className = "secondary";
-      designBtn.textContent = "Design";
-      designBtn.onclick = () => openQRDesigner(item.code);
-      actions.append(qrBtn, designBtn, editBtn, toggleBtn, deleteBtn, lockBtn);
+      actions.append(designBtn, qrBtn, editBtn, toggleBtn, deleteBtn, lockBtn);
       tr.append(name, destination, status, actions);
       list.appendChild(tr);
     });
@@ -1661,26 +1654,25 @@ async function lookupScannedCode() {
 
 /* HIGH RESOLUTION QR GENERATOR */
 
-function showQR(code) {
-
+async function showQR(code) {
   currentQR = code;
-
-  const address =
-    location.origin + "/r/" + encodeURIComponent(code);
-
+  const saved = getSavedQrDesign(code);
+  if (!saved) {
+    await openQRDesigner(code);
+    alert("Choose a floral template and tap Done. Then Generate QR Code will show your saved design.");
+    return;
+  }
+  designerCode = code;
+  await applyDesignerSettings(saved);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1500;
+  canvas.height = 1500;
+  renderDesignerQR(canvas, false);
+  const address = location.origin + "/r/" + encodeURIComponent(code);
   const container = document.getElementById("qrcode");
-
   container.innerHTML = "";
-
+  container.appendChild(canvas);
   document.getElementById("qrAddress").textContent = address;
-
-  new QRCode(container, {
-    text: address,
-    width: 1200,
-    height: 1200,
-    correctLevel: QRCode.CorrectLevel.H
-  });
-
   document.getElementById("qrModal").style.display = "flex";
 }
 
@@ -1736,7 +1728,7 @@ function downloadQR() {
 }
 
 
-/* QROMA DESIGN STUDIO — client-side export; does not change stored QR destinations. */
+/* QROMA FLORAL DESIGNER — each QR keeps its own saved template. */
 const flowerStyleFiles = {
   "red-roses": "/flowers/flower-catalog.svg",
   "white-roses": "/flowers/flower-catalog.svg",
@@ -1756,31 +1748,76 @@ const flowerStyleColors = {
   "white-jasmine":"#687b55","blue-hydrangeas":"#426a9d","orange-tulips":"#b95a19",
   "mixed-rainbow-bouquet":"#8b315f"
 };
+const QR_DESIGN_STORAGE_KEY = "qroma_qr_designs_v1";
 let designerCode = "";
 let designerFlower = "red-roses";
 let designerPattern = "organic";
 let designerFinder = "rounded";
-let designerLogo = null;
-let designerLogoMode = "center";
 let designerImage = null;
 
-function openQRDesigner(code) {
+function getAllSavedQrDesigns() {
+  try { return JSON.parse(localStorage.getItem(QR_DESIGN_STORAGE_KEY) || "{}"); }
+  catch { return {}; }
+}
+function getSavedQrDesign(code) {
+  const designs = getAllSavedQrDesigns();
+  return designs[code] || null;
+}
+function saveDesignerQR() {
+  if (!designerCode) return alert("Choose a QR code first.");
+  const designs = getAllSavedQrDesigns();
+  designs[designerCode] = {
+    flower: designerFlower,
+    pattern: designerPattern,
+    finder: designerFinder,
+    qrColor: document.getElementById("designerQrColor").value,
+    bgColor: document.getElementById("designerBgColor").value,
+    savedAt: new Date().toISOString()
+  };
+  try {
+    localStorage.setItem(QR_DESIGN_STORAGE_KEY, JSON.stringify(designs));
+    closeQRDesigner();
+    alert("Design saved for this QR code. Use Generate QR Code in its row to preview it.");
+  } catch {
+    alert("Could not save this design in this browser. Check available browser storage.");
+  }
+}
+function applyDesignerSettings(settings = {}) {
+  designerFlower = flowerStyleFiles[settings.flower] ? settings.flower : "red-roses";
+  designerPattern = ["organic","square","dot"].includes(settings.pattern) ? settings.pattern : "organic";
+  designerFinder = ["rounded","square","circle"].includes(settings.finder) ? settings.finder : "rounded";
+  document.getElementById("designerQrColor").value = settings.qrColor || flowerStyleColors[designerFlower] || "#9d1f35";
+  document.getElementById("designerBgColor").value = settings.bgColor || "#ffffff";
+  document.querySelectorAll("#designerPatternChoices button").forEach(button => button.classList.toggle("selected", button.dataset.pattern === designerPattern));
+  document.querySelectorAll("#designerFinderChoices button").forEach(button => button.classList.toggle("selected", button.dataset.finder === designerFinder));
+  document.querySelectorAll(".flowerOption").forEach(button => button.classList.toggle("selected", button.dataset.flower === designerFlower));
+  return loadFlowerImage(designerFlower);
+}
+function loadFlowerImage(name) {
+  return new Promise(resolve => {
+    const image = new Image();
+    image.onload = () => { designerImage = image; renderDesignerQR(); resolve(true); };
+    image.onerror = () => { designerImage = null; renderDesignerQR(); resolve(false); };
+    image.src = flowerStyleFiles[name] || flowerStyleFiles["red-roses"];
+  });
+}
+async function openQRDesigner(code) {
   if (!code) return alert("Create or choose a QR code first.");
   designerCode = code;
+  currentQR = code;
   document.getElementById("designerOverlay").classList.add("open");
   document.getElementById("designerAddress").textContent = location.origin + "/r/" + encodeURIComponent(code);
-  selectFlowerStyle(designerFlower);
+  await applyDesignerSettings(getSavedQrDesign(code) || {});
   renderDesignerQR();
 }
-function closeQRDesigner() { document.getElementById("designerOverlay").classList.remove("open"); }
+function closeQRDesigner() {
+  document.getElementById("designerOverlay").classList.remove("open");
+}
 function selectFlowerStyle(name) {
   designerFlower = name;
   document.querySelectorAll(".flowerOption").forEach(button => button.classList.toggle("selected", button.dataset.flower === name));
   document.getElementById("designerQrColor").value = flowerStyleColors[name] || "#222222";
-  const image = new Image();
-  image.onload = () => { designerImage = image; renderDesignerQR(); };
-  image.onerror = () => { designerImage = null; renderDesignerQR(); };
-  image.src = flowerStyleFiles[name];
+  loadFlowerImage(name);
 }
 function setDesignerOption(type, value, button) {
   if (type === "pattern") designerPattern = value;
@@ -1788,35 +1825,22 @@ function setDesignerOption(type, value, button) {
   button.parentElement.querySelectorAll("button").forEach(item => item.classList.toggle("selected", item === button));
   renderDesignerQR();
 }
-function loadDesignerLogo(event) {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return alert("Choose a PNG, JPG, or WEBP image.");
-  if (file.size > 4 * 1024 * 1024) return alert("Logo must be 4 MB or smaller.");
-  const reader = new FileReader();
-  reader.onload = () => { const img = new Image(); img.onload = () => { designerLogo = img; renderDesignerQR(); }; img.src = reader.result; };
-  reader.readAsDataURL(file);
-}
-function clearDesignerLogo() { designerLogo = null; document.getElementById("designerLogoUpload").value = ""; renderDesignerQR(); }
-function setLogoMode(mode, button) {
-  designerLogoMode = mode;
-  button.parentElement.querySelectorAll("button").forEach(item => item.classList.toggle("selected", item === button));
-  renderDesignerQR();
-}
-function drawFinder(ctx, x, y, unit, color, transparent, bg) {
+function drawFinder(ctx, x, y, unit, color, transparent, bg, texture = null) {
   const size = unit * 7;
   const circle = designerFinder === "circle";
-  const shape = (px, py, w, h, fill, r) => {
-    ctx.fillStyle = fill;
-    if (circle) { ctx.beginPath(); ctx.ellipse(px+w/2,py+h/2,w/2,h/2,0,0,Math.PI*2); ctx.fill(); }
-    else { ctx.beginPath(); ctx.roundRect(px,py,w,h,r); ctx.fill(); }
+  const shape = (px, py, w, h, fill, r, useTexture = false) => {
+    ctx.fillStyle = useTexture && texture ? texture : fill;
+    ctx.beginPath();
+    if (circle) ctx.ellipse(px+w/2,py+h/2,w/2,h/2,0,0,Math.PI*2);
+    else ctx.roundRect(px,py,w,h,r);
+    ctx.fill();
   };
-  shape(x,y,size,size,color,designerFinder==="rounded"?unit*1.15:0);
-  if (!transparent) shape(x+unit,y+unit,size-unit*2,size-unit*2,bg,designerFinder==="rounded"?unit*.8:0);
-  shape(x+unit*2,y+unit*2,size-unit*4,size-unit*4,color,designerFinder==="rounded"?unit*.55:0);
+  shape(x,y,size,size,color,designerFinder==="rounded"?unit*1.15:0,true);
+  if (!transparent) shape(x+unit,y+unit,size-unit*2,size-unit*2,bg,designerFinder==="rounded"?unit*.8:0,false);
+  shape(x+unit*2,y+unit*2,size-unit*4,size-unit*4,color,designerFinder==="rounded"?unit*.55:0,true);
 }
 function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas"), transparent = false) {
-  if (!designerCode || !window.QRCode) return targetCanvas;
+  if (!designerCode || !window.QRCode || !targetCanvas) return targetCanvas;
   const address = location.origin + "/r/" + encodeURIComponent(designerCode);
   const holder = document.createElement("div");
   const qr = new QRCode(holder,{text:address,width:900,height:900,correctLevel:QRCode.CorrectLevel.H});
@@ -1825,21 +1849,25 @@ function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas
   const count = qr._oQRCode.getModuleCount();
   const pixels = source.getContext("2d").getImageData(0,0,source.width,source.height).data;
   const ctx = targetCanvas.getContext("2d");
-  const bg = document.getElementById("designerBgColor").value;
-  const color = document.getElementById("designerQrColor").value;
+  const bg = document.getElementById("designerBgColor").value || "#ffffff";
+  const color = document.getElementById("designerQrColor").value || "#9d1f35";
   const pad = 300, area = 900, cell = area / count;
-  ctx.clearRect(0,0,1500,1500);
-  if (!transparent) { ctx.fillStyle=bg; ctx.fillRect(0,0,1500,1500); }
+  ctx.clearRect(0,0,targetCanvas.width,targetCanvas.height);
+  if (!transparent) { ctx.fillStyle=bg; ctx.fillRect(0,0,targetCanvas.width,targetCanvas.height); }
   let texture = null;
   if (designerImage && !transparent) {
-    const tile = document.createElement("canvas"); tile.width=180; tile.height=180;
-    const tctx = tile.getContext("2d"); tctx.filter="saturate(1.5) contrast(2.2) brightness(.5)";
-    const index=flowerStyleIndex[designerFlower] || 0;
-    const sx=(index%2)*64, sy=Math.floor(index/2)*51;
+    const tile = document.createElement("canvas");
+    tile.width = 180; tile.height = 180;
+    const tctx = tile.getContext("2d");
+    tctx.filter = "saturate(1.25) contrast(1.7) brightness(.85)";
+    const index = flowerStyleIndex[designerFlower] ?? 0;
+    const sx = (index % 2) * 64;
+    const sy = Math.floor(index / 2) * 51;
     tctx.drawImage(designerImage,sx,sy,64,51,0,0,180,180);
-    texture=ctx.createPattern(tile,"repeat");
+    texture = ctx.createPattern(tile,"repeat");
   }
-  ctx.save(); ctx.fillStyle=texture || color;
+  ctx.save();
+  ctx.fillStyle = texture || color;
   const inFinder = (x,y) => (x<7&&y<7)||(x>=count-7&&y<7)||(x<7&&y>=count-7);
   for(let y=0;y<count;y++) for(let x=0;x<count;x++) {
     if(inFinder(x,y)) continue;
@@ -1853,35 +1881,34 @@ function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas
     else ctx.fillRect(left+inset,top+inset,w,w);
   }
   ctx.restore();
-  [[0,0],[count-7,0],[0,count-7]].forEach(([x,y])=>drawFinder(ctx,pad+x*cell,pad+y*cell,cell,color,transparent,bg));
-  if(designerLogo && designerLogoMode === "center") {
-    const box=170, x=(1500-box)/2, y=(1500-box)/2;
-    ctx.fillStyle="#ffffff";ctx.beginPath();ctx.roundRect(x-14,y-14,box+28,box+28,22);ctx.fill();
-    const scale=Math.min(box/designerLogo.width,box/designerLogo.height);
-    const w=designerLogo.width*scale,h=designerLogo.height*scale;
-    ctx.drawImage(designerLogo,x+(box-w)/2,y+(box-h)/2,w,h);
-  } else if (designerLogo && designerLogoMode === "integrated") {
-    const box=100, x=1380, y=30;
-    ctx.save();ctx.shadowColor="#0006";ctx.shadowBlur=12;ctx.fillStyle="#fff";
-    ctx.beginPath();ctx.arc(x+box/2,y+box/2,box/2+7,0,Math.PI*2);ctx.fill();ctx.restore();
-    const scale=Math.min(box/designerLogo.width,box/designerLogo.height);
-    const w=designerLogo.width*scale,h=designerLogo.height*scale;
-    ctx.drawImage(designerLogo,x+(box-w)/2,y+(box-h)/2,w,h);
-  }
+  [[0,0],[count-7,0],[0,count-7]].forEach(([x,y])=>drawFinder(ctx,pad+x*cell,pad+y*cell,cell,color,transparent,bg,texture));
   return targetCanvas;
 }
 function downloadDesignerQR(mode = "full") {
-  const transparent = mode === "transparent";
+  if (!designerCode) return alert("Choose a QR code first.");
   const canvas = document.createElement("canvas");
   canvas.width = 1500; canvas.height = 1500;
-  renderDesignerQR(canvas, transparent);
-  if(!designerCode) return alert("Choose a QR code first.");
-  const link=document.createElement("a");
-  link.download="QROMA-"+designerCode+(transparent?"-transparent":"-full-design")+".png";
-  link.href=canvas.toDataURL("image/png");
+  renderDesignerQR(canvas, mode === "transparent");
+  const link = document.createElement("a");
+  link.download = "QROMA-" + designerCode + (mode === "transparent" ? "-transparent" : "-floral") + ".png";
+  link.href = canvas.toDataURL("image/png");
   link.click();
 }
-
+function downloadDesignerSVG() {
+  if (!designerCode) return alert("Choose a QR code first.");
+  const canvas = document.createElement("canvas");
+  canvas.width = 1500; canvas.height = 1500;
+  renderDesignerQR(canvas, false);
+  const embeddedPng = canvas.toDataURL("image/png");
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1500" viewBox="0 0 1500 1500"><image href="' + embeddedPng + '" width="1500" height="1500"/></svg>';
+  const blob = new Blob([svg], {type:"image/svg+xml"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.download = "QROMA-" + designerCode + "-floral.svg";
+  link.href = url;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 restoreSession();
 
 </script>
