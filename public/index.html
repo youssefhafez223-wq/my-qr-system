@@ -1846,28 +1846,50 @@ function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas
   const qr = new QRCode(holder,{text:address,width:900,height:900,correctLevel:QRCode.CorrectLevel.H});
   const source = holder.querySelector("canvas");
   if (!source || !qr._oQRCode || !qr._oQRCode.getModuleCount) return targetCanvas;
+
   const count = qr._oQRCode.getModuleCount();
   const pixels = source.getContext("2d").getImageData(0,0,source.width,source.height).data;
   const ctx = targetCanvas.getContext("2d");
   const bg = document.getElementById("designerBgColor").value || "#ffffff";
   const color = document.getElementById("designerQrColor").value || "#9d1f35";
   const pad = 300, area = 900, cell = area / count;
+
   ctx.clearRect(0,0,targetCanvas.width,targetCanvas.height);
-  if (!transparent) { ctx.fillStyle=bg; ctx.fillRect(0,0,targetCanvas.width,targetCanvas.height); }
-  let texture = null;
-  if (designerImage && !transparent) {
-    const tile = document.createElement("canvas");
-    tile.width = 180; tile.height = 180;
-    const tctx = tile.getContext("2d");
-    tctx.filter = "saturate(1.25) contrast(1.7) brightness(.85)";
-    const index = flowerStyleIndex[designerFlower] ?? 0;
-    const sx = (index % 2) * 64;
-    const sy = Math.floor(index / 2) * 51;
-    tctx.drawImage(designerImage,sx,sy,64,51,0,0,180,180);
-    texture = ctx.createPattern(tile,"repeat");
+  if (!transparent) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,targetCanvas.width,targetCanvas.height);
   }
+
+  // Use the selected original flower photo as one continuous texture, clipped
+  // to the actual QR modules. This avoids the tiny repeated tile/noisy look.
+  let flowerTexture = null;
+  if (designerImage && !transparent) {
+    const index = flowerStyleIndex[designerFlower] ?? 0;
+    const sx = (index % 2) * 200;
+    const sy = Math.floor(index / 2) * 140;
+    const textureCanvas = document.createElement("canvas");
+    textureCanvas.width = area;
+    textureCanvas.height = area;
+    const tctx = textureCanvas.getContext("2d", { willReadFrequently: true });
+    tctx.drawImage(designerImage,sx,sy,200,140,0,0,area,area);
+
+    // Remove the pale blue card background so the flowers sit inside the
+    // colored QR modules rather than bringing the card/background with them.
+    const imageData = tctx.getImageData(0,0,area,area);
+    const data = imageData.data;
+    const br = data[0], bgc = data[1], bb = data[2];
+    for (let i=0; i<data.length; i+=4) {
+      const dr = data[i]-br, dg = data[i+1]-bgc, db = data[i+2]-bb;
+      const distance = Math.sqrt(dr*dr + dg*dg + db*db);
+      if (distance < 28) data[i+3] = 0;
+      else if (distance < 58) data[i+3] = Math.round(data[i+3] * (distance-28) / 30);
+    }
+    tctx.putImageData(imageData,0,0);
+    flowerTexture = textureCanvas;
+  }
+
   ctx.save();
-  ctx.fillStyle = texture || color;
+  ctx.beginPath();
   const inFinder = (x,y) => (x<7&&y<7)||(x>=count-7&&y<7)||(x<7&&y>=count-7);
   for(let y=0;y<count;y++) for(let x=0;x<count;x++) {
     if(inFinder(x,y)) continue;
@@ -1875,13 +1897,33 @@ function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas
     const py=Math.min(source.height-1,Math.floor((y+.5)*source.height/count));
     const i=(py*source.width+px)*4;
     if((pixels[i]+pixels[i+1]+pixels[i+2])/3>128) continue;
-    const left=pad+x*cell, top=pad+y*cell, inset=cell*.09, w=cell-inset*2;
-    if(designerPattern==="dot") { ctx.beginPath();ctx.arc(left+cell/2,top+cell/2,w*.48,0,Math.PI*2);ctx.fill(); }
-    else if(designerPattern==="organic") { ctx.beginPath();ctx.roundRect(left+inset,top+inset,w,w,cell*.28);ctx.fill(); }
-    else ctx.fillRect(left+inset,top+inset,w,w);
+
+    const left=pad+x*cell, top=pad+y*cell;
+    const inset=cell*.08, w=cell-inset*2;
+    if(designerPattern==="dot") {
+      ctx.moveTo(left+cell/2+w*.48,top+cell/2);
+      ctx.arc(left+cell/2,top+cell/2,w*.48,0,Math.PI*2);
+    } else if(designerPattern==="organic") {
+      ctx.roundRect(left+inset,top+inset,w,w,cell*.24);
+    } else {
+      ctx.rect(left+inset,top+inset,w,w);
+    }
+  }
+
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  if (flowerTexture) {
+    ctx.clip();
+    ctx.globalAlpha = 0.96;
+    ctx.drawImage(flowerTexture,pad,pad,area,area);
   }
   ctx.restore();
-  [[0,0],[count-7,0],[0,count-7]].forEach(([x,y])=>drawFinder(ctx,pad+x*cell,pad+y*cell,cell,color,transparent,bg,texture));
+
+  // Keep the three finder patterns crisp and separate for reliable detection.
+  [[0,0],[count-7,0],[0,count-7]].forEach(([x,y])=>
+    drawFinder(ctx,pad+x*cell,pad+y*cell,cell,color,transparent,bg)
+  );
   return targetCanvas;
 }
 function downloadDesignerQR(mode = "full") {
