@@ -1916,7 +1916,7 @@ function drawFloralQR(targetCanvas,address,options={}) {
     const cx=pad+(x+4.5)*cell,cy=pad+(y+4.5)*cell;
     const scale=retry?1.01:1.08+(random()-.5)*.14;
     const rotation=0;
-    drawRose(ctx,cx,cy,cell*scale,random,rotation,false,cell);
+    drawRose(ctx,cx,cy,cell*scale,random,rotation,false,0);
   }
   const finders=[[0,0],[count-7,0],[0,count-7]];
   for(const [fx,fy] of finders)
