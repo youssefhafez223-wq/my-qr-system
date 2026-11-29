@@ -1861,12 +1861,7 @@ function isFinderCell(x,y,count) {
   return (x<7&&y<7)||(x>=count-7&&y<7)||(x<7&&y>=count-7);
 }
 function drawFinderRose(ctx,left,top,cell,random,retry) {
-  // Keep the standard finder geometry underneath; flowers sit inside its dark modules.
-  ctx.fillStyle="#8B0000";
-  for(let y=0;y<7;y++)for(let x=0;x<7;x++){
-    if(x===0||x===6||y===0||y===6||(x>=2&&x<=4&&y>=2&&y<=4))
-      ctx.fillRect(left+x*cell,top+y*cell,cell,cell);
-  }
+  // Floral outer ring and one hero rose in the 3x3 center; preserve the one-module white gap.
   const ring=new Set();
   for(let i=0;i<7;i++){ring.add(i+",0");ring.add(i+",6");ring.add("0,"+i);ring.add("6,"+i);}
   for(const key of ring){
