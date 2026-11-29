@@ -1865,13 +1865,13 @@ function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas
   let flowerTexture = null;
   if (designerImage && !transparent) {
     const index = flowerStyleIndex[designerFlower] ?? 0;
-    const sx = (index % 2) * 200;
-    const sy = Math.floor(index / 2) * 140;
+    const sx = (index % 2) * 364;
+    const sy = Math.floor(index / 2) * 250;
     const textureCanvas = document.createElement("canvas");
     textureCanvas.width = area;
     textureCanvas.height = area;
     const tctx = textureCanvas.getContext("2d", { willReadFrequently: true });
-    tctx.drawImage(designerImage,sx,sy,200,140,0,0,area,area);
+    tctx.drawImage(designerImage,sx,sy,364,250,0,0,area,area);
 
     // Remove the pale blue card background so the flowers sit inside the
     // colored QR modules rather than bringing the card/background with them.
