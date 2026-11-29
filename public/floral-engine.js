@@ -1,0 +1,561 @@
+/*
+ * QROMA Floral Engine
+ * Draws real, scannable QR codes where every dark module is a flower painted
+ * with Canvas shapes (no image files). Each style is a plain config object in
+ * STYLES, so new families (animals, etc.) can be added the same way.
+ *
+ * Public API (window.QromaFloral):
+ *   STYLES                       – list of style configs
+ *   render(canvas, text, id, o)  – draw + verify; returns {success, decoded, attempt}
+ *   verify(canvas, text)         – jsQR check at full and phone-like sizes
+ */
+(function (global) {
+  "use strict";
+  const TAU = Math.PI * 2;
+
+  /* ---------- helpers ---------- */
+  function makeRandom(seed) {
+    let n = 2166136261;
+    for (let i = 0; i < seed.length; i++) { n ^= seed.charCodeAt(i); n = Math.imul(n, 16777619); }
+    return function () {
+      n += 0x6D2B79F5;
+      let t = n;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(rnd, list) { return list[Math.floor(rnd() * list.length) % list.length]; }
+  function hexToRgb(hex) {
+    const h = hex.replace("#", "");
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function mix(a, b, t) {
+    const x = hexToRgb(a), y = hexToRgb(b);
+    return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  }
+  function radial(ctx, r0, r1, stops) {
+    const g = ctx.createRadialGradient(0, 0, r0, 0, 0, r1);
+    stops.forEach(([o, c]) => g.addColorStop(o, c));
+    return g;
+  }
+
+  /* One cupped petal pointing along +x, from radius rb to rOut, half-width angle h. */
+  function petalPath(ctx, rb, rOut, h, ruffle) {
+    const c = Math.cos, s = Math.sin;
+    ctx.beginPath();
+    ctx.moveTo(rb * c(-h * 0.5), rb * s(-h * 0.5));
+    ctx.bezierCurveTo(rOut * 0.75 * c(-h * 1.15), rOut * 0.75 * s(-h * 1.15),
+      rOut * c(-h * 1.0), rOut * s(-h * 1.0), rOut * 1.02 * c(-h * 0.45), rOut * 1.02 * s(-h * 0.45));
+    if (ruffle) {
+      ctx.quadraticCurveTo(rOut * 1.1, rOut * 0.06, rOut * 1.0, 0);
+      ctx.quadraticCurveTo(rOut * 1.1, -rOut * 0.06 + rOut * 0.12, rOut * 1.02 * c(h * 0.45), rOut * 1.02 * s(h * 0.45));
+    } else {
+      ctx.quadraticCurveTo(rOut * 1.12, 0, rOut * 1.02 * c(h * 0.45), rOut * 1.02 * s(h * 0.45));
+    }
+    ctx.bezierCurveTo(rOut * c(h * 1.0), rOut * s(h * 1.0),
+      rOut * 0.75 * c(h * 1.15), rOut * 0.75 * s(h * 1.15), rb * c(h * 0.5), rb * s(h * 0.5));
+    ctx.closePath();
+  }
+  function ellipse(ctx, x, y, rx, ry, a) {
+    ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), a || 0, 0, TAU);
+  }
+
+  /* ---------- flower painters: draw centred at (0,0) with radius r ---------- */
+  const PAINT = {
+    rose(ctx, r, rnd, p, o = {}) {
+      const layers = o.hero
+        ? [[7, 1.0, 1.3], [6, 0.84, 1.25], [6, 0.68, 1.2], [5, 0.52, 1.15], [4, 0.37, 1.1]]
+        : [[6, 1.0, 1.3], [5, 0.8, 1.25], [5, 0.6, 1.2], [4, 0.42, 1.1]];
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.98, r * 0.98); ctx.fill();
+      let rot = rnd() * TAU;
+      layers.forEach(([n, ro, w], li) => {
+        const rOut = r * ro, h = (Math.PI / n) * w;
+        const grad = radial(ctx, r * 0.05, rOut, [[0, p.d], [0.55, p.m], [0.9, p.l], [1, mix(p.l, "#ffffff", 0.18)]]);
+        for (let i = 0; i < n; i++) {
+          ctx.save(); ctx.rotate(rot + (TAU * i) / n + (rnd() - 0.5) * 0.25);
+          petalPath(ctx, r * 0.04, rOut * (0.94 + rnd() * 0.08), h, o.ruffle);
+          ctx.fillStyle = grad; ctx.fill();
+          ctx.lineWidth = Math.max(0.4, r * 0.035); ctx.strokeStyle = mix(p.d, "#000000", 0.35); ctx.stroke();
+          ctx.restore();
+        }
+        rot += Math.PI / n + 0.3;
+      });
+      // tight spiral heart
+      ctx.beginPath();
+      const turns = 2.2, a0 = rnd() * TAU;
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40, a = a0 + t * TAU * turns, rr = r * (0.26 - 0.22 * t);
+        i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.lineWidth = Math.max(0.5, r * 0.07); ctx.lineCap = "round";
+      ctx.strokeStyle = mix(p.d, "#000000", 0.4); ctx.stroke();
+    },
+
+    peony(ctx, r, rnd, p, o = {}) {
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.97, r * 0.97); ctx.fill();
+      const layers = [[9, 1.0], [8, 0.82], [7, 0.64], [6, 0.47], [5, 0.32]];
+      let rot = rnd() * TAU;
+      layers.forEach(([n, ro]) => {
+        const rOut = r * ro;
+        const grad = radial(ctx, 0, rOut, [[0, p.d], [0.5, p.m], [1, p.l]]);
+        for (let i = 0; i < n; i++) {
+          ctx.save(); ctx.rotate(rot + (TAU * i) / n + (rnd() - 0.5) * 0.4);
+          petalPath(ctx, r * 0.03, rOut * (0.9 + rnd() * 0.14), (Math.PI / n) * 1.45, true);
+          ctx.fillStyle = grad; ctx.fill();
+          ctx.lineWidth = Math.max(0.35, r * 0.025); ctx.strokeStyle = mix(p.d, "#000000", 0.25); ctx.stroke();
+          ctx.restore();
+        }
+        rot += 0.5;
+      });
+      ctx.fillStyle = mix(p.d, "#000000", 0.25); ellipse(ctx, 0, 0, r * 0.12, r * 0.12); ctx.fill();
+    },
+
+    sunflower(ctx, r, rnd, p, o = {}) {
+      const n = o.hero ? 26 : 16, a0 = rnd() * TAU;
+      for (let ring = 0; ring < 2; ring++) {
+        for (let i = 0; i < n; i++) {
+          const a = a0 + (TAU * i) / n + (ring ? Math.PI / n : 0);
+          ctx.save(); ctx.rotate(a);
+          const len = r * (ring ? 0.44 : 0.5) * (0.92 + rnd() * 0.16);
+          ellipse(ctx, r * 0.5 + len * 0.5 - r * 0.06, 0, len * 0.62, r * (o.hero ? 0.085 : 0.13));
+          const g = ctx.createLinearGradient(r * 0.4, 0, r, 0);
+          g.addColorStop(0, ring ? p.m : mix(p.m, "#000000", 0.12)); g.addColorStop(1, p.l);
+          ctx.fillStyle = g; ctx.fill();
+          ctx.lineWidth = Math.max(0.3, r * 0.02); ctx.strokeStyle = mix(p.m, "#000000", 0.35); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.fillStyle = radial(ctx, 0, r * 0.52, [[0, "#2a1406"], [0.7, "#3d1f0b"], [1, "#5a3214"]]);
+      ellipse(ctx, 0, 0, r * 0.52, r * 0.52); ctx.fill();
+      // seed texture
+      ctx.fillStyle = "rgba(120,72,30,.55)";
+      const dots = o.hero ? 70 : 18;
+      for (let i = 0; i < dots; i++) {
+        const a = i * 2.39996, rr = r * 0.46 * Math.sqrt(i / dots);
+        ellipse(ctx, Math.cos(a) * rr, Math.sin(a) * rr, r * 0.025, r * 0.025); ctx.fill();
+      }
+    },
+
+    tulip(ctx, r, rnd, p, o = {}) {
+      // seen from slightly above: three outer cupped petals + three inner
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.82, r * 0.92); ctx.fill();
+      const a0 = -Math.PI / 2 + (rnd() - 0.5) * 0.6;
+      for (let ring = 0; ring < 2; ring++) {
+        const ro = ring ? 0.72 : 1.0;
+        for (let i = 0; i < 3; i++) {
+          ctx.save(); ctx.rotate(a0 + (TAU * i) / 3 + (ring ? Math.PI / 3 : 0));
+          ellipse(ctx, r * 0.42 * ro, 0, r * 0.58 * ro, r * 0.4 * ro);
+          const g = ctx.createLinearGradient(0, 0, r * ro, 0);
+          g.addColorStop(0, p.d); g.addColorStop(0.55, p.m); g.addColorStop(1, p.l);
+          ctx.fillStyle = g; ctx.fill();
+          ctx.lineWidth = Math.max(0.4, r * 0.035); ctx.strokeStyle = mix(p.d, "#000000", 0.3); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(r * 0.1 * ro, 0); ctx.lineTo(r * 0.8 * ro, 0);
+          ctx.strokeStyle = "rgba(255,230,180,.25)"; ctx.lineWidth = Math.max(0.3, r * 0.03); ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.fillStyle = mix(p.d, "#000000", 0.35); ellipse(ctx, 0, 0, r * 0.16, r * 0.16); ctx.fill();
+    },
+
+    jasmine(ctx, r, rnd, p) {
+      const a0 = rnd() * TAU;
+      for (let i = 0; i < 5; i++) {
+        ctx.save(); ctx.rotate(a0 + (TAU * i) / 5);
+        ellipse(ctx, r * 0.5, 0, r * 0.5, r * 0.3);
+        ctx.fillStyle = radial(ctx, 0, r, [[0, p.m], [0.5, p.l], [1, "#ffffff"]]); ctx.fill();
+        ctx.lineWidth = Math.max(0.3, r * 0.03); ctx.strokeStyle = p.d; ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = "#e9c84a"; ellipse(ctx, 0, 0, r * 0.13, r * 0.13); ctx.fill();
+    },
+
+    hydrangea(ctx, r, rnd, p, o = {}) {
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.95, r * 0.95); ctx.fill();
+      const florets = o.hero ? 16 : 5;
+      for (let k = 0; k < florets; k++) {
+        const a = rnd() * TAU, dist = k === 0 ? 0 : r * (0.35 + rnd() * 0.32) * (o.hero ? 1.1 : 1);
+        const fr = r * (o.hero ? 0.3 : 0.48) * (0.85 + rnd() * 0.2);
+        ctx.save(); ctx.translate(Math.cos(a) * dist, Math.sin(a) * dist); ctx.rotate(rnd() * TAU);
+        for (let i = 0; i < 4; i++) {
+          ctx.save(); ctx.rotate((TAU * i) / 4);
+          ctx.beginPath(); ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(fr * 0.6, -fr * 0.55, fr, 0); ctx.quadraticCurveTo(fr * 0.6, fr * 0.55, 0, 0);
+          ctx.fillStyle = radial(ctx, 0, fr, [[0, p.d], [0.5, p.m], [1, p.l]]); ctx.fill();
+          ctx.lineWidth = Math.max(0.3, fr * 0.05); ctx.strokeStyle = mix(p.d, "#000000", 0.3); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = mix(p.d, "#000000", 0.3); ellipse(ctx, 0, 0, fr * 0.12, fr * 0.12); ctx.fill();
+        ctx.restore();
+      }
+    },
+
+    orchid(ctx, r, rnd, p, o = {}) {
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.9, r * 0.9); ctx.fill();
+      ctx.rotate(rnd() * TAU);
+      const petal = (a, len, wid, col) => {
+        ctx.save(); ctx.rotate(a); ellipse(ctx, len * 0.5, 0, len * 0.55, wid);
+        ctx.fillStyle = radial(ctx, 0, len, [[0, p.d], [0.45, col], [1, p.l]]); ctx.fill();
+        ctx.lineWidth = Math.max(0.3, r * 0.03); ctx.strokeStyle = mix(p.d, "#000000", 0.35); ctx.stroke(); ctx.restore();
+      };
+      [-Math.PI / 2, Math.PI / 2 + 0.75, Math.PI / 2 - 0.75].forEach(a => petal(a, r * 0.98, r * 0.24, p.m)); // sepals
+      [Math.PI * 0.08 - 0.15, Math.PI * 0.92 + 0.15].forEach(a => petal(a + Math.PI, r * 0.92, r * 0.42, p.m)); // wide petals
+      ctx.fillStyle = radial(ctx, 0, r * 0.32, [[0, "#f6d24a"], [0.35, mix(p.d, "#000000", 0.2)], [1, p.d]]);
+      ellipse(ctx, 0, r * 0.12, r * 0.28, r * 0.3); ctx.fill();
+    },
+
+    daisy(ctx, r, rnd, p) {
+      const n = 14, a0 = rnd() * TAU;
+      for (let i = 0; i < n; i++) {
+        ctx.save(); ctx.rotate(a0 + (TAU * i) / n);
+        ellipse(ctx, r * 0.55, 0, r * 0.45, r * 0.12); ctx.fillStyle = p.l; ctx.fill();
+        ctx.lineWidth = Math.max(0.3, r * 0.02); ctx.strokeStyle = p.m; ctx.stroke(); ctx.restore();
+      }
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.3, r * 0.3); ctx.fill();
+    },
+
+    /* dense leaf cluster – the "dark" ink for white-flower styles */
+    foliage(ctx, r, rnd, p) {
+      ctx.fillStyle = p.d; ellipse(ctx, 0, 0, r * 0.98, r * 0.98); ctx.fill();
+      const n = 5, a0 = rnd() * TAU;
+      for (let i = 0; i < n; i++) {
+        ctx.save(); ctx.rotate(a0 + (TAU * i) / n + (rnd() - 0.5) * 0.4);
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(r * 0.5, -r * 0.42, r * 1.02, 0); ctx.quadraticCurveTo(r * 0.5, r * 0.42, 0, 0);
+        const g = ctx.createLinearGradient(0, 0, r, 0); g.addColorStop(0, p.d); g.addColorStop(1, p.m);
+        ctx.fillStyle = g; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(r * 0.08, 0); ctx.lineTo(r * 0.85, 0);
+        ctx.strokeStyle = "rgba(190,230,170,.28)"; ctx.lineWidth = Math.max(0.3, r * 0.04); ctx.stroke();
+        ctx.restore();
+      }
+    },
+
+    leaf(ctx, r, rnd, p) {
+      ctx.beginPath(); ctx.moveTo(-r, 0);
+      ctx.quadraticCurveTo(0, -r * 0.55, r, 0); ctx.quadraticCurveTo(0, r * 0.55, -r, 0);
+      const g = ctx.createLinearGradient(-r, 0, r, 0); g.addColorStop(0, p.d); g.addColorStop(1, p.m);
+      ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-r * 0.9, 0); ctx.lineTo(r * 0.85, 0);
+      ctx.strokeStyle = "rgba(200,240,180,.35)"; ctx.lineWidth = Math.max(0.4, r * 0.04); ctx.stroke();
+    },
+
+    loosePetal(ctx, r, rnd, p) {
+      ellipse(ctx, 0, 0, r, r * 0.55);
+      ctx.fillStyle = radial(ctx, 0, r, [[0, p.l], [1, p.m]]); ctx.fill();
+      ctx.lineWidth = Math.max(0.3, r * 0.05); ctx.strokeStyle = mix(p.m, "#000000", 0.2); ctx.stroke();
+    },
+
+    tulipSide(ctx, r, rnd, p) {
+      // full tulip with stem, drawn upright (used outside the code only)
+      ctx.strokeStyle = "#3f7a35"; ctx.lineWidth = r * 0.12; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, r * 0.2); ctx.quadraticCurveTo(r * 0.1, r * 1.4, 0, r * 2.6); ctx.stroke();
+      ctx.save(); ctx.translate(0, r * 1.6); PAINT.leaf(ctx, r * 0.9, rnd, { d: "#2f6a2b", m: "#6aa84f" }); ctx.restore();
+      ctx.beginPath(); ctx.moveTo(-r * 0.45, -r * 0.5);
+      ctx.quadraticCurveTo(-r * 0.6, r * 0.45, 0, r * 0.45); ctx.quadraticCurveTo(r * 0.6, r * 0.45, r * 0.45, -r * 0.5);
+      ctx.lineTo(r * 0.22, -r * 0.2); ctx.lineTo(0, -r * 0.62); ctx.lineTo(-r * 0.22, -r * 0.2); ctx.closePath();
+      const g = ctx.createLinearGradient(-r * 0.5, 0, r * 0.5, 0); g.addColorStop(0, p.d); g.addColorStop(0.5, p.l); g.addColorStop(1, p.m);
+      ctx.fillStyle = g; ctx.fill();
+    }
+  };
+
+  /* ---------- palettes ---------- */
+  const P = {
+    red: [{ d: "#4a000c", m: "#a30a22", l: "#f0526a" }, { d: "#56000f", m: "#b8122e", l: "#ff6b80" }, { d: "#3f0009", m: "#8b0000", l: "#e2324e" }],
+    pink: [{ d: "#7a0d3b", m: "#c2185b", l: "#ec5c8f" }, { d: "#860f45", m: "#d6286c", l: "#f27aa3" }, { d: "#6d0a34", m: "#b5174f", l: "#e94b80" }],
+    purple: [{ d: "#2e0a5c", m: "#5b1a8f", l: "#9c4dcc" }, { d: "#3a0d6e", m: "#6f22a8", l: "#b067e0" }],
+    peach: [{ d: "#9b3a24", m: "#e0694e", l: "#f9a48a" }, { d: "#a8452c", m: "#ea7a5d", l: "#fbb59c" }],
+    blue: [{ d: "#0f2f6b", m: "#1e4fa0", l: "#5b8fe6" }, { d: "#14387c", m: "#2a63c4", l: "#79a6ef" }],
+    orange: [{ d: "#8a2408", m: "#d84315", l: "#ff8a50" }, { d: "#9c2c0b", m: "#e65120", l: "#ff9a62" }],
+    sun: [{ d: "#3d1f0b", m: "#f2b707", l: "#ffd84a" }],
+    green: [{ d: "#163d22", m: "#2f6b3a", l: "#5f9b5a" }],
+    whiteRose: [{ d: "#b3a68a", m: "#e8dfca", l: "#fffdf6" }, { d: "#bcae90", m: "#efe7d4", l: "#ffffff" }],
+    jasmine: [{ d: "#d9d6cc", m: "#f1efe8", l: "#ffffff" }],
+    rainbow: [
+      { d: "#5c0010", m: "#b0102a", l: "#e0344d" }, { d: "#7a0d3b", m: "#c2185b", l: "#ec5c8f" },
+      { d: "#2e0a5c", m: "#6f22a8", l: "#b067e0" }, { d: "#0f2f6b", m: "#1e4fa0", l: "#5b8fe6" },
+      { d: "#8a2408", m: "#d84315", l: "#ff8a50" }, { d: "#14451f", m: "#2e7d32", l: "#66bb6a" },
+      { d: "#4a0b52", m: "#8e24aa", l: "#d36ee0" }
+    ]
+  };
+
+  /* ---------- styles ---------- */
+  // mode "dark":  dark modules are flowers on a light background (normal QR).
+  // mode "light": for white flowers – dark modules are dense green foliage and the
+  //               light modules + quiet zone are white flowers, so polarity stays normal.
+  const STYLES = [
+    { id: "red-roses", name: "Red Roses", bg: "#ffffff", mode: "dark",
+      module: { painter: "rose", palettes: P.red, ink: "#5c0010" },
+      hero: { painter: "rose", palette: { d: "#4f000c", m: "#a30a22", l: "#e0344d" } },
+      decor: { side: "rose", sidePalette: P.red[1], leaves: true, petals: P.red } },
+    { id: "white-roses", name: "White Roses", bg: "#f7f4ec", mode: "light",
+      module: { painter: "foliage", palettes: P.green, ink: "#163d22" },
+      lightFlower: { painter: "rose", palettes: P.whiteRose },
+      decor: { side: "rose", sidePalette: P.whiteRose[0], leaves: true, petals: P.whiteRose } },
+    { id: "pink-roses", name: "Pink Roses", bg: "#ffffff", mode: "dark",
+      module: { painter: "rose", palettes: P.pink, ink: "#6d0a34" },
+      hero: { painter: "rose", palette: { d: "#6d0a34", m: "#c2185b", l: "#f27aa3" } },
+      decor: { side: "rose", sidePalette: { d: "#c76b8f", m: "#f2a7c0", l: "#ffe0ea" }, leaves: true, petals: P.pink } },
+    { id: "yellow-sunflowers", name: "Yellow Sunflowers", bg: "#ffffff", mode: "dark",
+      module: { painter: "sunflower", palettes: P.sun, ink: "#3d1f0b", inkScale: 0.62 },
+      hero: { painter: "sunflower", palette: P.sun[0] },
+      decor: { side: "sunflower", sidePalette: P.sun[0], leaves: false, petals: [{ d: "#c99200", m: "#f2b707", l: "#ffd84a" }] } },
+    { id: "purple-orchids", name: "Purple Orchids", bg: "#ffffff", mode: "dark",
+      module: { painter: "orchid", palettes: P.purple, ink: "#2e0a5c" },
+      hero: { painter: "rose", palette: { d: "#2e0a5c", m: "#5b1a8f", l: "#9c4dcc" } },
+      decor: { side: "orchid", sidePalette: { d: "#5b1a8f", m: "#a24fd4", l: "#e2b6f5" }, leaves: false, petals: P.purple } },
+    { id: "peach-peonies", name: "Peach Peonies", bg: "#ffffff", mode: "dark",
+      module: { painter: "peony", palettes: P.peach, ink: "#9b3a24" },
+      hero: { painter: "peony", palette: { d: "#8a3020", m: "#e0694e", l: "#fbb59c" } },
+      decor: { side: "peony", sidePalette: { d: "#d98a80", m: "#f6c3b8", l: "#fff0ea" }, leaves: false, petals: P.peach } },
+    { id: "white-jasmine", name: "White Jasmine", bg: "#f6f8f2", mode: "light",
+      module: { painter: "foliage", palettes: P.green, ink: "#163d22" },
+      lightFlower: { painter: "jasmine", palettes: P.jasmine, scale: 0.95 },
+      decor: { side: "jasmine", sidePalette: P.jasmine[0], leaves: true, petals: P.jasmine } },
+    { id: "blue-hydrangeas", name: "Blue Hydrangeas", bg: "#ffffff", mode: "dark",
+      module: { painter: "hydrangea", palettes: P.blue, ink: "#0f2f6b" },
+      hero: { painter: "hydrangea", palette: { d: "#0f2f6b", m: "#1e4fa0", l: "#79a6ef" } },
+      decor: { side: "hydrangea", sidePalette: { d: "#2a63c4", m: "#79a6ef", l: "#c4dafc" }, leaves: true, petals: P.blue } },
+    { id: "orange-tulips", name: "Orange Tulips", bg: "#ffffff", mode: "dark",
+      module: { painter: "tulip", palettes: P.orange, ink: "#8a2408" },
+      hero: { painter: "tulip", palette: { d: "#7a1e06", m: "#d84315", l: "#ff9a62" } },
+      decor: { side: "tulipSide", sidePalette: P.orange[0], leaves: false, petals: P.orange } },
+    { id: "rainbow-bouquet", name: "Mixed Rainbow Bouquet", bg: "#ffffff", mode: "dark",
+      module: { painter: ["rose", "peony", "hydrangea", "orchid"], palettes: P.rainbow, ink: "#2b1030" },
+      heroes: [
+        { painter: "rose", palette: P.rainbow[0] }, { painter: "hydrangea", palette: P.rainbow[3] },
+        { painter: "peony", palette: P.rainbow[2] }],
+      decor: { side: ["daisy", "sunflower", "peony"], sidePalette: [{ d: "#e0a800", m: "#dddddd", l: "#ffffff" }, P.sun[0], P.pink[1]], leaves: true, petals: P.rainbow } }
+  ];
+
+  /* ---------- sprite cache (pre-rendered flower variants) ---------- */
+  const spriteCache = new Map();
+  function sprite(painter, palette, px, variant, opts) {
+    const key = painter + "|" + JSON.stringify(palette) + "|" + px + "|" + variant;
+    let c = spriteCache.get(key);
+    if (c) return c;
+    const pad = Math.ceil(px * 0.1), size = px + pad * 2;
+    c = document.createElement("canvas"); c.width = c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.translate(size / 2, size / 2);
+    PAINT[painter](ctx, px / 2, makeRandom(key), palette, opts || {});
+    if (spriteCache.size > 600) spriteCache.clear();
+    spriteCache.set(key, c);
+    return c;
+  }
+  function stamp(ctx, spr, x, y, rot) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore();
+  }
+  function drawDirect(ctx, painter, palette, x, y, r, rnd, opts) {
+    ctx.save(); ctx.translate(x, y); PAINT[painter](ctx, r, rnd, palette, opts || {}); ctx.restore();
+  }
+
+  /* ---------- QR rendering ---------- */
+  const DEFAULTS = { ec: "Q", gridFrac: 0.74 };
+  function finderOrigins(count) { return [[0, 0], [count - 7, 0], [0, count - 7]]; }
+  function inFinder(x, y, count) { return (x < 7 && y < 7) || (x >= count - 7 && y < 7) || (x < 7 && y >= count - 7); }
+
+  function paint(canvas, text, style, attempt) {
+    const qr = qrcode(0, style.ec || DEFAULTS.ec); qr.addData(text); qr.make();
+    const count = qr.getModuleCount(), total = count + 8;
+    const W = canvas.width, ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const cell = Math.max(2, Math.floor((W * DEFAULTS.gridFrac) / total));
+    const grid = cell * total, origin = Math.floor((W - grid) / 2), q0 = origin + 4 * cell;
+    const rnd = makeRandom(text + "|" + style.id + "|" + attempt);
+    // attempt 0 = full style, higher attempts = calmer (smaller, less overlap)
+    const sizeMin = [1.1, 1.0, 0.92][attempt] || 0.92, sizeMax = [1.24, 1.1, 0.98][attempt] || 0.98;
+    const variants = attempt >= 2 ? 3 : 6;
+    const sprPx = Math.round(cell * sizeMax);
+    const painters = [].concat(style.module.painter);
+    // calmer attempts also deepen the colours so light petal tips can't read as "white"
+    const deepen = [0, 0.45, 0.75][attempt] || 0.75;
+    // finder flowers are always deeper: scanners locate the code by these squares
+    const finderTone = pal => ({ d: pal.d, m: mix(pal.m, pal.d, 0.45), l: mix(pal.l, pal.d, 0.5) });
+    const tone = pal => deepen ? { d: pal.d, m: mix(pal.m, pal.d, deepen * 0.35), l: mix(pal.l, pal.m, deepen) } : pal;
+    const cx = x => q0 + (x + 0.5) * cell;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = style.bg; ctx.fillRect(0, 0, W, W);
+    const dark = (x, y) => qr.isDark(y, x);
+
+    if (style.mode === "light") {
+      // light modules and quiet zone: white flowers; dark modules: foliage
+      const fol = style.module, lf = style.lightFlower;
+      // foliage ink underlay keeps every dark module solid
+      ctx.fillStyle = fol.ink;
+      for (let y = 0; y < count; y++) for (let x = 0; x < count; x++)
+        if (dark(x, y)) { ctx.beginPath(); ctx.arc(cx(x), cx(y), cell * 0.5, 0, TAU); ctx.fill(); }
+      for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) {
+        if (!dark(x, y)) continue;
+        const spr = sprite(fol.painter, pick(rnd, fol.palettes), Math.round(cell * 1.08), Math.floor(rnd() * variants));
+        stamp(ctx, spr, cx(x), cx(y), rnd() * TAU);
+      }
+      // finder rings drawn as solid rounded foliage bands for reliable detection
+      for (const [fx, fy] of finderOrigins(count)) {
+        ctx.fillStyle = fol.ink;
+        const L = q0 + fx * cell, T = q0 + fy * cell;
+        ctx.beginPath(); ctx.roundRect(L + cell * 0.08, T + cell * 0.08, cell * 6.84, cell * 6.84, cell * 1.2);
+        ctx.roundRect(L + cell * 0.95, T + cell * 0.95, cell * 5.1, cell * 5.1, cell * 0.6); ctx.fill("evenodd");
+        ctx.beginPath(); ctx.roundRect(L + cell * 2.05, T + cell * 2.05, cell * 2.9, cell * 2.9, cell * 0.9); ctx.fill();
+        for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+          const ring = x === 0 || y === 0 || x === 6 || y === 6;
+          if (ring) stamp(ctx, sprite(fol.painter, fol.palettes[0], Math.round(cell * 1.05), (x + y) % variants), cx(fx + x), cx(fy + y), rnd() * TAU);
+        }
+        drawDirect(ctx, "foliage", { d: fol.ink, m: "#3f8a4a", l: "#6fae64" }, cx(fx + 3), cx(fy + 3), cell * 1.45, rnd);
+      }
+      const lightPx = Math.round(cell * (lf.scale || 1.0) * (attempt ? 0.92 : 1.02));
+      for (let y = -4; y < count + 4; y++) for (let x = -4; x < count + 4; x++) {
+        const isIn = x >= 0 && y >= 0 && x < count && y < count;
+        if (isIn && dark(x, y)) continue;
+        // around the finder squares keep the white flowers extra pale so the
+        // dark-light-dark rings stay crisp for the scanner
+        const nearFinder = finderOrigins(count).some(([fx, fy]) => x >= fx - 1 && x <= fx + 7 && y >= fy - 1 && y <= fy + 7);
+        let pal = pick(rnd, lf.palettes);
+        if (nearFinder || attempt) pal = { d: mix(pal.d, "#ffffff", 0.55), m: mix(pal.m, "#ffffff", 0.5), l: pal.l };
+        const spr = sprite(lf.painter, pal, lightPx, Math.floor(rnd() * variants));
+        stamp(ctx, spr, cx(x), cx(y), rnd() * TAU);
+      }
+    } else {
+      const m = style.module;
+      // small ink core under every dark module so the module centre always reads dark
+      ctx.fillStyle = m.ink;
+      const core = cell * Math.max(m.inkScale || 0.5, attempt ? 0.78 : 0) * 0.5;
+      for (let y = 0; y < count; y++) for (let x = 0; x < count; x++)
+        if (dark(x, y) && !inFinder(x, y, count)) { ctx.beginPath(); ctx.arc(cx(x), cx(y), core, 0, TAU); ctx.fill(); }
+      for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) {
+        if (!dark(x, y) || inFinder(x, y, count)) continue;
+        const scale = sizeMin + rnd() * (sizeMax - sizeMin);
+        const spr = sprite(pick(rnd, painters), tone(pick(rnd, m.palettes)), sprPx, Math.floor(rnd() * variants));
+        ctx.save(); ctx.translate(cx(x), cx(y)); ctx.rotate(attempt >= 2 ? 0 : rnd() * TAU);
+        const s = (scale / sizeMax); ctx.scale(s, s);
+        ctx.drawImage(spr, -spr.width / 2, -spr.height / 2); ctx.restore();
+      }
+      // finder patterns: solid ink frame + ring of flowers + hero flower
+      finderOrigins(count).forEach(([fx, fy], i) => {
+        const L = q0 + fx * cell, T = q0 + fy * cell;
+        ctx.fillStyle = m.ink;
+        ctx.beginPath(); ctx.roundRect(L, T, cell * 7, cell * 7, cell * 0.45);
+        ctx.roundRect(L + cell, T + cell, cell * 5, cell * 5, cell * 0.2); ctx.fill("evenodd");
+        ctx.beginPath(); ctx.roundRect(L + cell * 2, T + cell * 2, cell * 3, cell * 3, cell * 0.35); ctx.fill();
+        for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+          const ring = x === 0 || y === 0 || x === 6 || y === 6;
+          const centre = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+          if (!ring && !centre) continue;
+          const spr = sprite(pick(rnd, painters), finderTone(pick(rnd, m.palettes)), sprPx, Math.floor(rnd() * variants));
+          stamp(ctx, spr, cx(fx + x), cx(fy + y), rnd() * TAU);
+        }
+        const hero = style.heroes ? style.heroes[i % style.heroes.length] : style.hero;
+        drawDirect(ctx, hero.painter, finderTone(hero.palette), cx(fx + 3), cx(fy + 3), cell * 1.5, rnd, { hero: true, ruffle: true });
+      });
+    }
+    return { cell, origin, grid, q0, count };
+  }
+
+  function decorate(canvas, style, geo, text) {
+    const d = style.decor; if (!d) return;
+    const ctx = canvas.getContext("2d"), W = canvas.width, m = geo.origin;
+    if (m < 12) return;
+    const rnd = makeRandom(text + "|decor|" + style.id);
+    const sides = [].concat(d.side), pals = [].concat(d.sidePalette);
+    ctx.save();
+    for (const left of [true, false]) {
+      const x = left ? m * 0.5 : W - m * 0.5;
+      // big flowers at the side, kept inside the outer margin (never on the quiet zone)
+      const ys = left ? [0.3, 0.72] : [0.24, 0.62];
+      ys.forEach((fy, k) => {
+        const r = m * 0.42, idx = Math.floor(rnd() * sides.length);
+        const painter = sides[idx], pal = pals[idx % pals.length];
+        if (d.leaves) {
+          ctx.save(); ctx.translate(x, W * fy + r * 0.7); ctx.rotate(left ? -0.9 : 0.9 + Math.PI);
+          PAINT.leaf(ctx, r * 0.8, rnd, { d: "#2f6a2b", m: "#6aa84f" }); ctx.restore();
+        }
+        if (painter === "tulipSide") {
+          ctx.save(); ctx.translate(x, W * fy - r); ctx.rotate(left ? -0.12 : 0.12);
+          PAINT.tulipSide(ctx, r * 0.75, rnd, pal); ctx.restore();
+        } else {
+          drawDirect(ctx, painter, pal, x, W * fy, r, rnd, { hero: true, ruffle: true });
+        }
+      });
+      // loose petals
+      for (let i = 0; i < 3; i++) {
+        const pal = pick(rnd, d.petals);
+        ctx.save(); ctx.translate(x + (rnd() - 0.5) * m * 0.4, W * (0.1 + rnd() * 0.8)); ctx.rotate(rnd() * TAU);
+        PAINT.loosePetal(ctx, m * 0.09, rnd, { m: pal.m, l: pal.l }); ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  /* ---------- verification ----------
+   * Primary: ZXing (zxing-wasm) – the same decoder family most phone scanners use.
+   * Fallbacks: the browser BarcodeDetector, then jsQR. jsQR alone is too strict for
+   * dot/flower modules and rejects codes that phones read fine, so it is last. */
+  function scaled(canvas, size, blur) {
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, size, size);
+    if (blur) ctx.filter = "blur(" + blur + "px)";
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(canvas, 0, 0, size, size);
+    return c;
+  }
+  async function decodeOne(c, text) {
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    if (global.ZXingWASM && global.ZXingWASM.readBarcodes) {
+      try {
+        const res = await global.ZXingWASM.readBarcodes(img, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 1 });
+        return { ok: res.some(r => r.text === text), method: "ZXing" };
+      } catch (e) { /* wasm unavailable – fall through */ }
+    }
+    if ("BarcodeDetector" in global) {
+      try {
+        const det = new global.BarcodeDetector({ formats: ["qr_code"] });
+        const res = await det.detect(c);
+        return { ok: res.some(r => r.rawValue === text), method: "BarcodeDetector" };
+      } catch (e) { /* fall through */ }
+    }
+    if (typeof jsQR === "function") {
+      const r = jsQR(img.data, img.width, img.height);
+      return { ok: !!r && r.data === text, method: "jsQR" };
+    }
+    return { ok: false, method: "none" };
+  }
+  async function verify(canvas, text) {
+    // full size, phone-camera size, and a slightly blurred small copy
+    const checks = [[Math.min(canvas.width, 1000), 0], [480, 0], [360, 0.8]];
+    let method = "none";
+    for (const [size, blur] of checks) {
+      const r = await decodeOne(scaled(canvas, size, blur), text);
+      method = r.method;
+      if (!r.ok) return { ok: false, method };
+    }
+    return { ok: true, method };
+  }
+
+  function getStyle(id) { return STYLES.find(s => s.id === id) || STYLES[0]; }
+
+  /* Draws the style, verifies it, and falls back to calmer variants if needed. */
+  async function render(canvas, text, styleId, opts = {}) {
+    if (typeof qrcode !== "function") return { success: false, error: "QR library did not load." };
+    const style = getStyle(styleId);
+    let method = "none";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const geo = paint(canvas, text, style, attempt);
+      decorate(canvas, style, geo, text);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text);
+      method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: 2, method, error: "Could not verify this design." };
+  }
+
+  /* Synchronous draw without verification (thumbnails). */
+  function draw(canvas, text, styleId) {
+    const style = getStyle(styleId);
+    decorate(canvas, style, paint(canvas, text, style, 0), text);
+  }
+
+  global.QromaFloral = { STYLES, render, draw, verify, getStyle };
+})(window);

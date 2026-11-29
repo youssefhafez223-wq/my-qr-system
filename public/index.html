@@ -9,6 +9,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/iife/reader/index.js"></script>
+<script src="/floral-engine.js"></script>
 
 <style>
 * {
@@ -532,27 +534,8 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       </div>
       <div class="designerControls">
         <h3>Flower styles</h3>
-        <div class="flowerGallery" id="flowerGallery">
-          <button class="flowerOption selected" data-flower="red-roses" onclick="selectFlowerStyle('red-roses')"><canvas class="flowerThumb" id="redRoseThumb" width="480" height="480" aria-label="Red Roses generated preview"></canvas><span>1. Red Roses</span></button>
-        </div>
-        <h3>QR pattern</h3>
-        <div class="designerChoiceRow" id="designerPatternChoices">
-          <button class="designerChoice selected" data-pattern="organic" onclick="setDesignerOption('pattern','organic',this)">Organic</button>
-          <button class="designerChoice" data-pattern="square" onclick="setDesignerOption('pattern','square',this)">Square</button>
-          <button class="designerChoice" data-pattern="dot" onclick="setDesignerOption('pattern','dot',this)">Dot</button>
-        </div>
-        <h3>Finder shape</h3>
-        <div class="designerChoiceRow" id="designerFinderChoices">
-          <button class="designerChoice selected" data-finder="rounded" onclick="setDesignerOption('finder','rounded',this)">Rounded Square</button>
-          <button class="designerChoice" data-finder="square" onclick="setDesignerOption('finder','square',this)">Square</button>
-          <button class="designerChoice" data-finder="circle" onclick="setDesignerOption('finder','circle',this)">Circle</button>
-        </div>
-        <h3>Colors</h3>
-        <div class="designerColorRow">
-          <label>QR <input id="designerQrColor" type="color" value="#a51e35" onchange="renderDesignerQR()"></label>
-          <label>Background <input id="designerBgColor" type="color" value="#ffffff" onchange="renderDesignerQR()"></label>
-        </div>
-        <p class="designerHint">Red Roses are drawn entirely with Canvas shapes. Each dark QR module becomes a layered rose. Other flower styles will be added after you provide their specifications. The preview is checked with jsQR before download.</p>
+        <div class="flowerGallery" id="flowerGallery"></div>
+        <p class="designerHint">Every flower is drawn with code on top of a real QR code. Each design is scan-tested before you can download it.</p>
         <div class="designerActions">
           <button class="primary" onclick="downloadDesignerQR('full')">Download PNG</button>
           <button class="secondary" onclick="downloadDesignerSVG()">Download SVG</button>
@@ -1660,7 +1643,7 @@ async function showQR(code) {
   const canvas = document.createElement("canvas");
   canvas.width = 1500;
   canvas.height = 1500;
-  renderDesignerQR(canvas, false);
+  renderDesignerQR(canvas);
   const address = QR_REDIRECT_ORIGIN + "/r/" + encodeURIComponent(code);
   const container = document.getElementById("qrcode");
   container.innerHTML = "";
@@ -1721,24 +1704,16 @@ function downloadQR() {
 }
 
 
-/* QROMA FLORAL DESIGNER — code-drawn Red Roses; no reference images or image textures. */
+/* QROMA FLORAL DESIGNER — UI glue for public/floral-engine.js (flowers drawn with Canvas, no images). */
 const QR_REDIRECT_ORIGIN = "https://my-qr-system.qroma.workers.dev";
-const RED_ROSE_STYLE = Object.freeze({
-  id: "red-roses",
-  name: "Red Roses",
-  background: "#FFFFFF",
-  shades: ["#8B0000", "#A30A22", "#B10D25", "#C8102E"],
-  moduleScaleMin: 1.00,
-  moduleScaleMax: 1.15,
-  finderRingFlowerScale: 0.30,
-  finderHeroScale: 1.30,
-  finderHeroOpacity: 0.60
-});
 const QR_DESIGN_STORAGE_KEY = "qroma_qr_designs_v1";
 let designerCode = "";
 let designerFlower = "red-roses";
-let designerPattern = "organic";
-let designerFinder = "rounded";
+let designerRenderToken = 0;
+let designerLastResult = null;
+
+function floralStyles() { return (window.QromaFloral && QromaFloral.STYLES) || []; }
+function floralStyleName(id) { const s = floralStyles().find(x => x.id === id); return s ? s.name : id; }
 
 function getAllSavedQrDesigns() {
   try { return JSON.parse(localStorage.getItem(QR_DESIGN_STORAGE_KEY) || "{}"); }
@@ -1749,269 +1724,106 @@ function getSavedQrDesign(code) { return getAllSavedQrDesigns()[code] || null; }
 function saveDesignerQR() {
   if (!designerCode) return alert("Choose a QR code first.");
   const designs = getAllSavedQrDesigns();
-  designs[designerCode] = {
-    flower: designerFlower, pattern: designerPattern, finder: designerFinder,
-    qrColor: "#8B0000", bgColor: "#FFFFFF", savedAt: new Date().toISOString()
-  };
+  designs[designerCode] = { flower: designerFlower, savedAt: new Date().toISOString() };
   try {
     localStorage.setItem(QR_DESIGN_STORAGE_KEY, JSON.stringify(designs));
     closeQRDesigner();
-    alert("Red Roses design saved for this QR code. Use Generate QR Code in its row to preview it.");
+    alert(floralStyleName(designerFlower) + " design saved for this QR code. Use Generate QR Code in its row to preview it.");
   } catch { alert("Could not save this design in this browser. Check available browser storage."); }
 }
 
 function applyDesignerSettings(settings = {}) {
-  designerFlower = "red-roses";
-  designerPattern = ["organic","square","dot"].includes(settings.pattern) ? settings.pattern : "organic";
-  designerFinder = ["rounded","square","circle"].includes(settings.finder) ? settings.finder : "rounded";
-  const qrColor = document.getElementById("designerQrColor");
-  const bgColor = document.getElementById("designerBgColor");
-  if (qrColor) qrColor.value = "#8B0000";
-  if (bgColor) bgColor.value = "#FFFFFF";
-  document.querySelectorAll("#designerPatternChoices button").forEach(b => b.classList.toggle("selected", b.dataset.pattern === designerPattern));
-  document.querySelectorAll("#designerFinderChoices button").forEach(b => b.classList.toggle("selected", b.dataset.finder === designerFinder));
+  const ids = floralStyles().map(s => s.id);
+  designerFlower = ids.includes(settings.flower) ? settings.flower : (ids[0] || "red-roses");
   document.querySelectorAll(".flowerOption").forEach(b => b.classList.toggle("selected", b.dataset.flower === designerFlower));
   return true;
 }
 
+function buildFlowerGallery() {
+  const gallery = document.getElementById("flowerGallery");
+  if (!gallery || gallery.childElementCount) return;
+  floralStyles().forEach((style, i) => {
+    const btn = document.createElement("button");
+    btn.className = "flowerOption";
+    btn.dataset.flower = style.id;
+    btn.onclick = () => selectFlowerStyle(style.id);
+    const thumb = document.createElement("canvas");
+    thumb.className = "flowerThumb"; thumb.width = thumb.height = 360;
+    thumb.setAttribute("aria-label", style.name + " preview");
+    const label = document.createElement("span");
+    label.textContent = (i + 1) + ". " + style.name;
+    btn.append(thumb, label);
+    gallery.appendChild(btn);
+  });
+  // draw thumbnails one by one so the dialog opens instantly
+  const thumbs = [...gallery.querySelectorAll("canvas")];
+  const drawNext = () => {
+    const c = thumbs.shift(); if (!c) return;
+    QromaFloral.draw(c, QR_REDIRECT_ORIGIN + "/r/preview", c.parentElement.dataset.flower);
+    setTimeout(drawNext, 0);
+  };
+  setTimeout(drawNext, 0);
+}
+
 async function openQRDesigner(code) {
   if (!code) return alert("Create or choose a QR code first.");
+  if (!window.QromaFloral) return alert("The flower designer did not load. Refresh the page and try again.");
   designerCode = code;
   currentQR = code;
   document.getElementById("designerOverlay").classList.add("open");
-  document.getElementById("designerAddress").textContent = location.origin + "/r/" + encodeURIComponent(code);
+  document.getElementById("designerAddress").textContent = QR_REDIRECT_ORIGIN + "/r/" + encodeURIComponent(code);
+  buildFlowerGallery();
   applyDesignerSettings(getSavedQrDesign(code) || {});
   renderDesignerQR();
 }
 function closeQRDesigner() { document.getElementById("designerOverlay").classList.remove("open"); }
-function selectFlowerStyle(name) {
-  if (name !== "red-roses") return;
-  designerFlower = name;
-  document.querySelectorAll(".flowerOption").forEach(b => b.classList.toggle("selected", b.dataset.flower === name));
-  renderDesignerQR();
-}
-function setDesignerOption(type, value, button) {
-  if (type === "pattern") designerPattern = value;
-  if (type === "finder") designerFinder = value;
-  button.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("selected", b === button));
+function selectFlowerStyle(id) {
+  designerFlower = id;
+  document.querySelectorAll(".flowerOption").forEach(b => b.classList.toggle("selected", b.dataset.flower === id));
   renderDesignerQR();
 }
 
-function makeRandom(seed) {
-  let n = 2166136261;
-  for (let i = 0; i < seed.length; i++) { n ^= seed.charCodeAt(i); n = Math.imul(n, 16777619); }
-  return function() {
-    n += 0x6D2B79F5;
-    let t = n;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function rosePetal(ctx,x,y,rx,ry,angle,color,highlight) {
-  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-  const gradient=ctx.createLinearGradient(-rx,-ry,rx,ry);
-  gradient.addColorStop(0,highlight);
-  gradient.addColorStop(.48,color);
-  gradient.addColorStop(1,RED_ROSE_STYLE.shades[0]);
-  ctx.fillStyle=gradient;
-  ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="rgba(70,0,8,.38)";
-  ctx.lineWidth=Math.max(.45,rx*.075);ctx.stroke();
-  ctx.restore();
-}
-function drawRose(ctx,cx,cy,size,random,rotation=0,hero=false) {
-  // Keep the flower's silhouette circular; rotate its inner petal arrangement for natural variety.
-  ctx.save();ctx.translate(cx,cy);
-  const r=size*.49,shades=RED_ROSE_STYLE.shades;
-  const base=ctx.createRadialGradient(-r*.18,-r*.2,r*.04,0,0,r);
-  base.addColorStop(0,shades[3]);base.addColorStop(.62,shades[1]);base.addColorStop(1,shades[0]);
-  ctx.fillStyle=base;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();
-
-  const palette=[[shades[0],shades[1]],[shades[1],shades[2]],[shades[2],shades[3]],[shades[0],shades[2]]];
-  const layers=hero
-    ?[{count:11,radius:.57,rx:.28,ry:.19},{count:8,radius:.34,rx:.24,ry:.18},{count:5,radius:.15,rx:.20,ry:.16}]
-    :[{count:8,radius:.53,rx:.29,ry:.20},{count:6,radius:.29,rx:.25,ry:.19},{count:4,radius:.10,rx:.21,ry:.17}];
-  for(let layer=0;layer<layers.length;layer++){
-    const spec=layers[layer];
-    for(let i=0;i<spec.count;i++){
-      const angle=Math.PI*2*i/spec.count+(layer%2?.25:0)+rotation+(random()-.5)*.13;
-      const distance=r*spec.radius,shade=palette[Math.floor(random()*palette.length)];
-      rosePetal(ctx,Math.cos(angle)*distance,Math.sin(angle)*distance,
-        r*spec.rx*(.9+random()*.18),r*spec.ry*(.9+random()*.18),
-        angle+Math.PI/2,shade[0],shade[1]);
+/* Draws the selected style into a canvas and scan-tests it. Resolves with the engine result. */
+async function renderDesignerQR(targetCanvas = document.getElementById("designerCanvas")) {
+  if (!designerCode || !targetCanvas || !window.QromaFloral) return null;
+  const isPreview = targetCanvas.id === "designerCanvas";
+  const token = isPreview ? ++designerRenderToken : designerRenderToken;
+  const address = QR_REDIRECT_ORIGIN + "/r/" + encodeURIComponent(designerCode);
+  const status = document.getElementById("designerScanStatus");
+  if (isPreview && status) { status.textContent = "Testing scan…"; status.style.color = "#cbd5df"; }
+  const result = await QromaFloral.render(targetCanvas, address, designerFlower);
+  if (isPreview && token === designerRenderToken) {
+    designerLastResult = result;
+    if (status) {
+      status.textContent = result.success
+        ? "✓ Scan tested (" + result.method + ") — this code reads correctly"
+        : "⚠ This design could not be scan-tested. Do not print it.";
+      status.style.color = result.success ? "#35d39a" : "#ffb35c";
     }
   }
-  ctx.beginPath();
-  const turns=hero?2.35:1.9;
-  for(let i=0;i<=52;i++){
-    const t=i/52,angle=t*Math.PI*2*turns+rotation,radius=r*(.22-.17*t);
-    const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius;
-    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-  }
-  ctx.strokeStyle=shades[0];ctx.lineWidth=Math.max(.65,r*(hero?.10:.12));
-  ctx.lineCap="round";ctx.stroke();ctx.restore();
-}
-function isFinderCell(x,y,count) {
-  return (x<7&&y<7)||(x>=count-7&&y<7)||(x<7&&y>=count-7);
-}
-function drawFinderRose(ctx,left,top,cell,random,retry) {
-  // The QR finder matrix remains intact for decoding; floral details are layered over it.
-  ctx.fillStyle=RED_ROSE_STYLE.shades[0];
-  for(let y=0;y<7;y++)for(let x=0;x<7;x++){
-    if(x===0||x===6||y===0||y===6||(x>=2&&x<=4&&y>=2&&y<=4))
-      ctx.fillRect(left+x*cell,top+y*cell,cell,cell);
-  }
-  const ring=new Set();
-  for(let i=0;i<7;i++){ring.add(i+",0");ring.add(i+",6");ring.add("0,"+i);ring.add("6,"+i);}
-  for(const key of ring){
-    const [x,y]=key.split(",").map(Number);
-    drawRose(ctx,left+(x+.5)*cell,top+(y+.5)*cell,
-      cell*(retry?.22:RED_ROSE_STYLE.finderRingFlowerScale),random,retry?0:random()*Math.PI*2,false);
-  }
-  ctx.save();
-  ctx.globalAlpha=retry?.35:RED_ROSE_STYLE.finderHeroOpacity;
-  drawRose(ctx,left+3.5*cell,top+3.5*cell,
-    cell*(retry?1.0:RED_ROSE_STYLE.finderHeroScale),random,retry?0:random()*Math.PI*2,true);
-  ctx.restore();
-}
-function drawLoosePetal(ctx,x,y,size,angle,color) {
-  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.fillStyle=color;
-  ctx.beginPath();ctx.ellipse(0,0,size*.52,size*.25,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="rgba(90,0,10,.22)";ctx.lineWidth=Math.max(.5,size*.025);ctx.stroke();ctx.restore();
-}
-function drawRoseBud(ctx,x,y,scale,angle) {
-  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-  ctx.strokeStyle="#315D35";ctx.lineWidth=scale*.09;
-  ctx.beginPath();ctx.moveTo(0,scale*.12);ctx.quadraticCurveTo(-scale*.15,scale*.55,-scale*.08,scale*.9);ctx.stroke();
-  ctx.fillStyle="#477D42";ctx.beginPath();
-  ctx.ellipse(-scale*.25,scale*.55,scale*.25,scale*.11,-.5,0,Math.PI*2);
-  ctx.ellipse(scale*.13,scale*.7,scale*.24,scale*.1,.55,0,Math.PI*2);ctx.fill();
-  const g=ctx.createRadialGradient(-scale*.08,-scale*.12,scale*.03,0,0,scale*.35);
-  g.addColorStop(0,"#E13A50");g.addColorStop(.6,"#B10D25");g.addColorStop(1,"#72000E");
-  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-scale*.25,scale*.18);
-  ctx.bezierCurveTo(-scale*.42,-scale*.18,-scale*.16,-scale*.48,0,-scale*.34);
-  ctx.bezierCurveTo(scale*.26,-scale*.5,scale*.4,-scale*.12,scale*.22,scale*.18);
-  ctx.quadraticCurveTo(0,scale*.36,-scale*.25,scale*.18);ctx.fill();ctx.restore();
-}
-function drawOuterDecorations(ctx,size,pad,random,retry=false) {
-  const left=pad*.46,right=size-pad*.46;
-  // Keep all ornaments well outside the quiet-zone square and visually secondary.
-  ctx.save();
-  ctx.globalAlpha=retry?.22:.40;
-  drawRoseBud(ctx,left,pad*.55,pad*.30,-.34);
-  drawRoseBud(ctx,right,size-pad*.55,pad*.30,.34);
-  const colors=RED_ROSE_STYLE.shades;
-  for(let i=0;i<4;i++){
-    const side=i%2?right:left;
-    const y=i<2?size*(.22+i*.10):size*(.68+(i-2)*.10);
-    const x=side+(random()-.5)*pad*.08;
-    drawLoosePetal(ctx,x,y,pad*(.045+random()*.018),random()*Math.PI*2,
-      colors[Math.floor(random()*colors.length)]);
-  }
-  ctx.restore();
-}
-function drawFloralQR(targetCanvas,address,options={}) {
-  if(typeof qrcode!=="function"||typeof jsQR!=="function"||!targetCanvas)
-    return {success:false,error:"QR generator or jsQR library did not load."};
-
-  const size=targetCanvas.width,qr=qrcode(0,"H");
-  qr.addData(address);qr.make();
-  const count=qr.getModuleCount(),total=count+8;
-  const cell=Math.max(1,Math.floor(size*.82/total));
-  const gridSize=cell*total,origin=Math.floor((size-gridSize)/2);
-  const retry=!!options.retry,ctx=targetCanvas.getContext("2d",{willReadFrequently:true});
-  const seeds=options.skipValidation?["floralFinders"]:["floralFinders",address+"|rose-variation-1",address+"|rose-variation-2",address+"|rose-variation-3"];
-  let lastDecoded=null;
-
-  for(let variant=0;variant<seeds.length;variant++){
-    const random=makeRandom(seeds[variant]+(retry?"|retry":""));
-    ctx.clearRect(0,0,size,size);
-    ctx.fillStyle=RED_ROSE_STYLE.background;ctx.fillRect(0,0,size,size);
-
-    for(let y=0;y<count;y++)for(let x=0;x<count;x++){
-      if(!qr.isDark(y,x)||isFinderCell(x,y,count))continue;
-      const left=origin+(x+4)*cell,top=origin+(y+4)*cell;
-      const scale=retry?1.01:1.08+(random()-.5)*.14;
-      const rotation=retry?0:random()*Math.PI*2;
-      drawRose(ctx,left+cell/2,top+cell/2,cell*scale,random,rotation,false);
-    }
-
-    const finders=[[0,0],[count-7,0],[0,count-7]];
-    for(const [fx,fy] of finders)
-      drawFinderRose(ctx,origin+(fx+4)*cell,origin+(fy+4)*cell,cell,random,retry);
-
-    if(options.skipValidation){
-      drawOuterDecorations(ctx,size,origin,makeRandom(address+"|decor"),random);
-      return {success:false,decoded:null,canvas:targetCanvas};
-    }
-
-    // Validate the QR and its full four-module quiet zone before adding external ornaments.
-    const crop=document.createElement("canvas");
-    crop.width=gridSize;crop.height=gridSize;
-    const cropCtx=crop.getContext("2d",{willReadFrequently:true});
-    cropCtx.drawImage(targetCanvas,origin,origin,gridSize,gridSize,0,0,gridSize,gridSize);
-    const cropPixels=cropCtx.getImageData(0,0,gridSize,gridSize);
-    const cropped=jsQR(cropPixels.data,gridSize,gridSize,{inversionAttempts:"attemptBoth"});
-    lastDecoded=cropped?cropped.data:null;
-    if(!cropped||cropped.data!==address)continue;
-
-    // Keep the requested side decorations outside the quiet zone.
-    drawOuterDecorations(ctx,size,origin,makeRandom(address+"|decor"),retry);
-    const fullPixels=ctx.getImageData(0,0,size,size);
-    const full=jsQR(fullPixels.data,size,size,{inversionAttempts:"attemptBoth"});
-    return {
-      success:true,
-      decoded:cropped.data,
-      verification:full&&full.data===address?"full-canvas":"quiet-zone-crop",
-      variant,
-      canvas:targetCanvas
-    };
-  }
-
-  return {success:false,decoded:lastDecoded,error:"jsQR could not verify this floral QR."};
+  return result;
 }
 
-function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas")) {
-  if(!designerCode||!targetCanvas)return targetCanvas;
-  const address=QR_REDIRECT_ORIGIN+"/r/"+encodeURIComponent(designerCode);
-  const status=document.getElementById("designerScanStatus");
-  let result=drawFloralQR(targetCanvas,address,{retry:false});
-  if(!result.success)result=drawFloralQR(targetCanvas,address,{retry:true});
-  if(status){
-    status.textContent=result.success
-      ? (result.verification==="full-canvas"?"✓ jsQR verified — full image decodes":"✓ jsQR verified — QR area and quiet zone decode")
-      : "⚠ jsQR could not verify this design. Do not print yet.";
-    status.style.color=result.success?"#35d39a":"#ffb35c";
-  }
-  return targetCanvas;
+async function exportDesignerCanvas() {
+  if (!designerCode) { alert("Choose a QR code first."); return null; }
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;
+  const result = await renderDesignerQR(canvas);
+  if (!result || !result.success) { alert("This flower QR did not pass the scan test. Do not use it for printing."); return null; }
+  return canvas;
 }
-function renderFlowerThumbnails() {
-  const thumb=document.getElementById("redRoseThumb");
-  if(thumb)drawFloralQR(thumb,QR_REDIRECT_ORIGIN+"/r/red-rose-preview",{retry:false,skipValidation:true});
+async function downloadDesignerQR() {
+  const canvas = await exportDesignerCanvas(); if (!canvas) return;
+  const link = document.createElement("a");
+  link.download = "QROMA-" + designerCode + "-" + designerFlower + ".png";
+  link.href = canvas.toDataURL("image/png"); link.click();
 }
-function downloadDesignerQR(mode="full") {
-  if(!designerCode)return alert("Choose a QR code first.");
-  const canvas=document.createElement("canvas");canvas.width=2048;canvas.height=2048;
-  renderDesignerQR(canvas);
-  const status=document.getElementById("designerScanStatus");
-  if(status&&status.textContent.includes("could not verify"))
-    return alert("This floral QR did not pass jsQR verification. Do not use it for printing.");
-  const link=document.createElement("a");
-  link.download="QROMA-"+designerCode+"-red-roses.png";
-  link.href=canvas.toDataURL("image/png");link.click();
+async function downloadDesignerSVG() {
+  const canvas = await exportDesignerCanvas(); if (!canvas) return;
+  const image = canvas.toDataURL("image/png");
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"><image href="' + image + '" width="2048" height="2048"/></svg>';
+  const blob = new Blob([svg], { type: "image/svg+xml" }), url = URL.createObjectURL(blob), link = document.createElement("a");
+  link.download = "QROMA-" + designerCode + "-" + designerFlower + ".svg"; link.href = url; link.click(); URL.revokeObjectURL(url);
 }
-function downloadDesignerSVG() {
-  if(!designerCode)return alert("Choose a QR code first.");
-  const canvas=document.createElement("canvas");canvas.width=2048;canvas.height=2048;
-  renderDesignerQR(canvas);
-  const image=canvas.toDataURL("image/png");
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"><image href="'+image+'" width="2048" height="2048"/></svg>';
-  const blob=new Blob([svg],{type:"image/svg+xml"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-  link.download="QROMA-"+designerCode+"-red-roses.svg";link.href=url;link.click();URL.revokeObjectURL(url);
-}
-renderFlowerThumbnails();
 
 restoreSession();
 
