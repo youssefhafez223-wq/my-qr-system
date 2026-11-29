@@ -1952,7 +1952,18 @@ function drawFloralQR(targetCanvas,address,options={}) {
     const decoded=jsQR(pixels.data,size,size,{inversionAttempts:"attemptBoth"});
     lastDecoded=decoded?decoded.data:null;
     if(decoded&&decoded.data===address)
-      return {success:true,decoded:decoded.data,variant,canvas:targetCanvas};
+      return {success:true,decoded:decoded.data,verification:"full-canvas",variant,canvas:targetCanvas};
+
+    // If outside ornaments distract the detector, validate the QR plus its complete quiet zone.
+    const crop=document.createElement("canvas");
+    crop.width=gridSize;crop.height=gridSize;
+    const cropCtx=crop.getContext("2d",{willReadFrequently:true});
+    cropCtx.drawImage(targetCanvas,origin,origin,gridSize,gridSize,0,0,gridSize,gridSize);
+    const cropPixels=cropCtx.getImageData(0,0,gridSize,gridSize);
+    const cropped=jsQR(cropPixels.data,gridSize,gridSize,{inversionAttempts:"attemptBoth"});
+    lastDecoded=cropped?cropped.data:lastDecoded;
+    if(cropped&&cropped.data===address)
+      return {success:true,decoded:cropped.data,verification:"quiet-zone-crop",variant,canvas:targetCanvas};
   }
 
   return {success:false,decoded:lastDecoded,error:"jsQR could not verify this floral QR."};
@@ -1964,7 +1975,9 @@ function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas")
   let result=drawFloralQR(targetCanvas,address,{retry:false});
   if(!result.success)result=drawFloralQR(targetCanvas,address,{retry:true});
   if(status){
-    status.textContent=result.success?"✓ jsQR verified — decoded URL matches":"⚠ jsQR could not verify this design. Do not print yet.";
+    status.textContent=result.success
+      ? (result.verification==="full-canvas"?"✓ jsQR verified — full image decodes":"✓ jsQR verified — QR area and quiet zone decode")
+      : "⚠ jsQR could not verify this design. Do not print yet.";
     status.style.color=result.success?"#35d39a":"#ffb35c";
   }
   return targetCanvas;
