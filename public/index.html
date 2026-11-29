@@ -1895,18 +1895,23 @@ function drawRoseBud(ctx,x,y,scale,angle) {
   ctx.bezierCurveTo(scale*.26,-scale*.5,scale*.4,-scale*.12,scale*.22,scale*.18);
   ctx.quadraticCurveTo(0,scale*.36,-scale*.25,scale*.18);ctx.fill();ctx.restore();
 }
-function drawOuterDecorations(ctx,size,pad,random) {
-  const left=pad*.46,right=size-pad*.46,mid=size*.5;
-  drawRoseBud(ctx,left,mid-pad*.25,pad*.36,-.24);
-  drawRoseBud(ctx,right,mid+pad*.23,pad*.36,.22);
-  const colors=["#8B0000","#A30A22","#C8102E","#D92A43"];
-  for(let i=0;i<8;i++) {
-    const side=i%2?right:left, y=size*(.18+random()*.64);
-    const x=side+(random()-.5)*pad*.18;
-    drawLoosePetal(ctx,x,y,pad*(.07+random()*.035),random()*Math.PI*2,colors[Math.floor(random()*colors.length)]);
+function drawOuterDecorations(ctx,size,pad,random,retry=false) {
+  const left=pad*.46,right=size-pad*.46;
+  // Keep all ornaments well outside the quiet-zone square and visually secondary.
+  ctx.save();
+  ctx.globalAlpha=retry?.22:.40;
+  drawRoseBud(ctx,left,pad*.55,pad*.30,-.34);
+  drawRoseBud(ctx,right,size-pad*.55,pad*.30,.34);
+  const colors=RED_ROSE_STYLE.shades;
+  for(let i=0;i<4;i++){
+    const side=i%2?right:left;
+    const y=i<2?size*(.22+i*.10):size*(.68+(i-2)*.10);
+    const x=side+(random()-.5)*pad*.08;
+    drawLoosePetal(ctx,x,y,pad*(.045+random()*.018),random()*Math.PI*2,
+      colors[Math.floor(random()*colors.length)]);
   }
+  ctx.restore();
 }
-
 function drawFloralQR(targetCanvas,address,options={}) {
   if(typeof qrcode!=="function"||typeof jsQR!=="function"||!targetCanvas)
     return {success:false,error:"QR generator or jsQR library did not load."};
@@ -1918,31 +1923,39 @@ function drawFloralQR(targetCanvas,address,options={}) {
   const cell=Math.max(1,Math.floor(size*.82/total));
   const gridSize=cell*total,origin=Math.floor((size-gridSize)/2);
   const retry=!!options.retry,ctx=targetCanvas.getContext("2d",{willReadFrequently:true});
-  const random=makeRandom(address+"|"+RED_ROSE_STYLE.id+"|"+(retry?"retry":"primary")+"|"+designerPattern);
+  const attempts=options.skipValidation?1:6;
+  let lastDecoded=null;
 
-  ctx.clearRect(0,0,size,size);
-  ctx.fillStyle=RED_ROSE_STYLE.background;
-  ctx.fillRect(0,0,size,size);
+  for(let variant=0;variant<attempts;variant++){
+    const random=makeRandom(address+"|"+RED_ROSE_STYLE.id+"|"+(retry?"retry":"primary")+"|"+designerPattern+"|"+variant);
+    ctx.clearRect(0,0,size,size);
+    ctx.fillStyle=RED_ROSE_STYLE.background;
+    ctx.fillRect(0,0,size,size);
 
-  for(let y=0;y<count;y++)for(let x=0;x<count;x++){
-    if(!qr.isDark(y,x)||isFinderCell(x,y,count))continue;
-    const left=origin+(x+4)*cell,top=origin+(y+4)*cell;
-    const scale=retry?1.01:1.08+(random()-.5)*.14;
-    const rotation=retry?0:random()*Math.PI*2;
-    drawRose(ctx,left+cell/2,top+cell/2,cell*scale,random,rotation,false);
+    for(let y=0;y<count;y++)for(let x=0;x<count;x++){
+      if(!qr.isDark(y,x)||isFinderCell(x,y,count))continue;
+      const left=origin+(x+4)*cell,top=origin+(y+4)*cell;
+      const scale=retry?1.01:1.08+(random()-.5)*.14;
+      const rotation=retry?0:random()*Math.PI*2;
+      drawRose(ctx,left+cell/2,top+cell/2,cell*scale,random,rotation,false);
+    }
+
+    const finders=[[0,0],[count-7,0],[0,count-7]];
+    for(const [fx,fy] of finders)
+      drawFinderRose(ctx,origin+(fx+4)*cell,origin+(fy+4)*cell,cell,random,retry);
+
+    // Loose petals and rosebuds stay beyond the complete four-module quiet zone.
+    drawOuterDecorations(ctx,size,origin,random,retry);
+
+    if(options.skipValidation)return {success:false,decoded:null,canvas:targetCanvas};
+    const pixels=ctx.getImageData(0,0,size,size);
+    const decoded=jsQR(pixels.data,size,size,{inversionAttempts:"attemptBoth"});
+    lastDecoded=decoded?decoded.data:null;
+    if(decoded&&decoded.data===address)
+      return {success:true,decoded:decoded.data,variant,canvas:targetCanvas};
   }
 
-  const finders=[[0,0],[count-7,0],[0,count-7]];
-  for(const [fx,fy] of finders)
-    drawFinderRose(ctx,origin+(fx+4)*cell,origin+(fy+4)*cell,cell,random,retry);
-
-  // Loose petals and two rosebuds stay beyond the complete 4-module quiet-zone square.
-  drawOuterDecorations(ctx,size,origin,random);
-
-  const pixels=ctx.getImageData(0,0,size,size);
-  const decoded=jsQR(pixels.data,size,size,{inversionAttempts:"attemptBoth"});
-  return {success:!!decoded&&decoded.data===address,decoded:decoded?decoded.data:null,
-    error:decoded&&decoded.data!==address?"Decoded content did not match the source URL.":null};
+  return {success:false,decoded:lastDecoded,error:"jsQR could not verify this floral QR."};
 }
 function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas")) {
   if(!designerCode||!targetCanvas)return targetCanvas;
@@ -1958,7 +1971,7 @@ function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas")
 }
 function renderFlowerThumbnails() {
   const thumb=document.getElementById("redRoseThumb");
-  if(thumb)drawFloralQR(thumb,QR_REDIRECT_ORIGIN+"/r/red-rose-preview",{retry:false});
+  if(thumb)drawFloralQR(thumb,QR_REDIRECT_ORIGIN+"/r/red-rose-preview",{retry:false,skipValidation:true});
 }
 function downloadDesignerQR(mode="full") {
   if(!designerCode)return alert("Choose a QR code first.");
