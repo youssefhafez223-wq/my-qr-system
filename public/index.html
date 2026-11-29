@@ -1919,18 +1919,16 @@ function drawFloralQR(targetCanvas,address,options={}) {
   const size=targetCanvas.width,qr=qrcode(0,"H");
   qr.addData(address);qr.make();
   const count=qr.getModuleCount(),total=count+8;
-  // Integer-aligned module cells avoid fractional anti-aliasing that breaks decoding.
   const cell=Math.max(1,Math.floor(size*.82/total));
   const gridSize=cell*total,origin=Math.floor((size-gridSize)/2);
   const retry=!!options.retry,ctx=targetCanvas.getContext("2d",{willReadFrequently:true});
-  const attempts=options.skipValidation?1:6;
+  const seeds=options.skipValidation?["floralFinders"]:["floralFinders",address+"|rose-variation-1",address+"|rose-variation-2",address+"|rose-variation-3"];
   let lastDecoded=null;
 
-  for(let variant=0;variant<attempts;variant++){
-    const random=makeRandom(address+"|"+RED_ROSE_STYLE.id+"|"+(retry?"retry":"primary")+"|"+designerPattern+"|"+variant);
+  for(let variant=0;variant<seeds.length;variant++){
+    const random=makeRandom(seeds[variant]+(retry?"|retry":"")+"|"+designerPattern);
     ctx.clearRect(0,0,size,size);
-    ctx.fillStyle=RED_ROSE_STYLE.background;
-    ctx.fillRect(0,0,size,size);
+    ctx.fillStyle=RED_ROSE_STYLE.background;ctx.fillRect(0,0,size,size);
 
     for(let y=0;y<count;y++)for(let x=0;x<count;x++){
       if(!qr.isDark(y,x)||isFinderCell(x,y,count))continue;
@@ -1944,30 +1942,37 @@ function drawFloralQR(targetCanvas,address,options={}) {
     for(const [fx,fy] of finders)
       drawFinderRose(ctx,origin+(fx+4)*cell,origin+(fy+4)*cell,cell,random,retry);
 
-    // Loose petals and rosebuds stay beyond the complete four-module quiet zone.
-    drawOuterDecorations(ctx,size,origin,random,retry);
+    if(options.skipValidation){
+      drawOuterDecorations(ctx,size,origin,makeRandom(address+"|decor"),random);
+      return {success:false,decoded:null,canvas:targetCanvas};
+    }
 
-    if(options.skipValidation)return {success:false,decoded:null,canvas:targetCanvas};
-    const pixels=ctx.getImageData(0,0,size,size);
-    const decoded=jsQR(pixels.data,size,size,{inversionAttempts:"attemptBoth"});
-    lastDecoded=decoded?decoded.data:null;
-    if(decoded&&decoded.data===address)
-      return {success:true,decoded:decoded.data,verification:"full-canvas",variant,canvas:targetCanvas};
-
-    // If outside ornaments distract the detector, validate the QR plus its complete quiet zone.
+    // Validate the QR and its full four-module quiet zone before adding external ornaments.
     const crop=document.createElement("canvas");
     crop.width=gridSize;crop.height=gridSize;
     const cropCtx=crop.getContext("2d",{willReadFrequently:true});
     cropCtx.drawImage(targetCanvas,origin,origin,gridSize,gridSize,0,0,gridSize,gridSize);
     const cropPixels=cropCtx.getImageData(0,0,gridSize,gridSize);
     const cropped=jsQR(cropPixels.data,gridSize,gridSize,{inversionAttempts:"attemptBoth"});
-    lastDecoded=cropped?cropped.data:lastDecoded;
-    if(cropped&&cropped.data===address)
-      return {success:true,decoded:cropped.data,verification:"quiet-zone-crop",variant,canvas:targetCanvas};
+    lastDecoded=cropped?cropped.data:null;
+    if(!cropped||cropped.data!==address)continue;
+
+    // Keep the requested side decorations outside the quiet zone.
+    drawOuterDecorations(ctx,size,origin,makeRandom(address+"|decor"),retry);
+    const fullPixels=ctx.getImageData(0,0,size,size);
+    const full=jsQR(fullPixels.data,size,size,{inversionAttempts:"attemptBoth"});
+    return {
+      success:true,
+      decoded:cropped.data,
+      verification:full&&full.data===address?"full-canvas":"quiet-zone-crop",
+      variant,
+      canvas:targetCanvas
+    };
   }
 
   return {success:false,decoded:lastDecoded,error:"jsQR could not verify this floral QR."};
 }
+
 function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas")) {
   if(!designerCode||!targetCanvas)return targetCanvas;
   const address=QR_REDIRECT_ORIGIN+"/r/"+encodeURIComponent(designerCode);
