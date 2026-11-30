@@ -39,5 +39,5 @@ everything clipped to the dark-module squares, soft drop shadow).
   transparent PNGs in public/flowers/<style-id>/1..9.png.
 - public/flowers/red-roses/*.png = low-res placeholder (200px Canva thumbnail;
   shell cannot download full-res from Canva). Replace with owner's images.
-- Next: write photo-sprite renderer (block merging + clip-to-dark + shadow),
+- DONE: photo-sprite renderer in floral-engine.js (PHOTO_STYLES; EC M, quiet 3, big flowers over mostly-dark 2x2/3x3 blocks, clip to dark squares, shadow). Red Roses live with owner images. Next: add the other 9 styles as owner sends sheets (cut with connected components, 256px PNGs).
   keep ZXing verification, wire into designer.

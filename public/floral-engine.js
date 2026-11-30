@@ -533,12 +533,113 @@
     return { ok: true, method };
   }
 
-  function getStyle(id) { return STYLES.find(s => s.id === id) || STYLES[0]; }
+
+  /* ---------- photo styles: real flower pictures per dark module ----------
+   * Like a living plant wall: each dark module gets a flower photo; all-dark 2x2 / 3x3
+   * blocks get one bigger flower; finder centres get a large flower. Everything is
+   * clipped to the dark-module squares, so light modules stay clean and the code scans. */
+  const PHOTO_STYLES = [
+    { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9,
+      bg: "#ffffff", base: "#4a0009", shadow: "rgba(40,0,5,.45)" }
+  ];
+  const imageCache = new Map();
+  function loadSprites(style) {
+    if (!imageCache.has(style.id)) {
+      imageCache.set(style.id, Promise.all(Array.from({ length: style.count }, (_, i) => new Promise((ok, bad) => {
+        const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error("Missing flower image " + (i + 1)));
+        im.src = style.folder + (i + 1) + ".png";
+      }))));
+    }
+    return imageCache.get(style.id);
+  }
+
+  function paintPhoto(canvas, text, style, imgs, attempt) {
+    // level M keeps the module count low (bigger flowers); clipping keeps every module exact
+    const qr = qrcode(0, attempt >= 2 ? "Q" : "M"); qr.addData(text); qr.make();
+    const quiet = 3, count = qr.getModuleCount(), total = count + quiet * 2;
+    const W = canvas.width, ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const cell = W / total, q0 = quiet * cell;
+    const rnd = makeRandom(text + "|" + style.id + "|" + attempt);
+    const dark = (x, y) => x >= 0 && y >= 0 && x < count && y < count && qr.isDark(y, x);
+    const X = v => q0 + v * cell;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = style.bg; ctx.fillRect(0, 0, W, W);
+
+    // dark-module region (tiny overlap hides seams between neighbouring squares)
+    const region = new Path2D(), e = 0.6;
+    for (let y = 0; y < count; y++) for (let x = 0; x < count; x++)
+      if (dark(x, y)) region.rect(X(x) - e, X(y) - e, cell + 2 * e, cell + 2 * e);
+
+    // soft drop shadow + deep base colour so gaps between flowers still read dark
+    ctx.save();
+    ctx.shadowColor = style.shadow; ctx.shadowBlur = cell * 0.55; ctx.shadowOffsetY = cell * 0.18;
+    ctx.fillStyle = style.base; ctx.fill(region);
+    ctx.restore();
+
+    ctx.save(); ctx.clip(region);
+    const put = (cxp, cyp, size) => {
+      const im = imgs[Math.floor(rnd() * imgs.length)];
+      ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(rnd() * TAU);
+      const s = size * (0.94 + rnd() * 0.12);
+      ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore();
+    };
+    const used = Array.from({ length: count }, () => new Uint8Array(count));
+    const fos = finderOrigins(count);
+    fos.forEach(([fx, fy]) => { for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) used[fy + y][fx + x] = 1; });
+    // alignment / finder-like areas are left as normal cells
+    const spill = [1.32, 1.2, 1.08][attempt] || 1.08;
+    const blocks = { 1: [], 2: [], 3: [] };
+    const order = [];
+    for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) if (dark(x, y) && !used[y][x]) order.push([x, y]);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    // a big flower may cover a block that is mostly dark; the clip shows it only through dark squares
+    const free = (x, y, n) => {
+      let d = 0;
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+        if (x + a >= count || y + b >= count || used[y + b][x + a]) return false;
+        if (dark(x + a, y + b)) d++;
+      }
+      return d >= (n === 3 ? 7 : 3) && dark(x + (n >> 1), y + (n >> 1));
+    };
+    const take = (x, y, n) => { for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (dark(x + a, y + b)) used[y + b][x + a] = 1; blocks[n].push([x, y]); };
+    const merge = attempt < 2;
+    for (const [x, y] of order) {
+      if (used[y][x]) continue;
+      if (merge && rnd() < 0.7 && free(x, y, 3)) take(x, y, 3);
+      else if (merge && rnd() < 0.7 && free(x, y, 2)) take(x, y, 2);
+      else take(x, y, 1);
+    }
+    [1, 2, 3].forEach(n => blocks[n].forEach(([x, y]) => put(X(x + n / 2), X(y + n / 2), cell * n * spill)));
+    // finders: ring of flowers + one large flower over the centre
+    fos.forEach(([fx, fy]) => {
+      for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++)
+        if (x === 0 || y === 0 || x === 6 || y === 6) put(X(fx + x + 0.5), X(fy + y + 0.5), cell * spill * 1.05);
+      put(X(fx + 3.5), X(fy + 3.5), cell * 3 * Math.min(spill, 1.25));
+    });
+    ctx.restore();
+    return { cell, count };
+  }
+
+  async function renderPhoto(canvas, text, style, opts) {
+    let imgs;
+    try { imgs = await loadSprites(style); } catch (e) { return { success: false, error: e.message }; }
+    let method = "none";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      paintPhoto(canvas, text, style, imgs, attempt);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text); method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: 2, method, error: "Could not verify this design." };
+  }
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
     if (typeof qrcode !== "function") return { success: false, error: "QR library did not load." };
     const style = getStyle(styleId);
+    if (style.kind === "photo") return renderPhoto(canvas, text, style, opts);
     let method = "none";
     for (let attempt = 0; attempt < 3; attempt++) {
       const geo = paint(canvas, text, style, attempt);
@@ -554,8 +655,9 @@
   /* Synchronous draw without verification (thumbnails). */
   function draw(canvas, text, styleId) {
     const style = getStyle(styleId);
+    if (style.kind === "photo") return renderPhoto(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { STYLES: PHOTO_STYLES, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);
