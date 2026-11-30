@@ -29,3 +29,15 @@ Also: fewer modules = bigger flowers (shorter redirect URL / lower EC level).
 ## Test harness
 Playwright + local node_modules (qrcode-generator, jsqr, zxing-wasm); render each
 style, decode with zxingcpp at several sizes.
+
+## Decision (2026-11-30)
+Owner chose the "succulent QR" look (reference: real plant photos per dark module,
+big flowers merged over 2x2/3x3 all-dark blocks, big flower in finder centres,
+everything clipped to the dark-module squares, soft drop shadow).
+- Owner will generate flower sprite sheets in ChatGPT (3x3 grid of top-view
+  flowers on pure white, 1024px) and send them; Claude cuts them into
+  transparent PNGs in public/flowers/<style-id>/1..9.png.
+- public/flowers/red-roses/*.png = low-res placeholder (200px Canva thumbnail;
+  shell cannot download full-res from Canva). Replace with owner's images.
+- Next: write photo-sprite renderer (block merging + clip-to-dark + shadow),
+  keep ZXing verification, wire into designer.
