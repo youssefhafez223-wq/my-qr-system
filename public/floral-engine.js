@@ -545,7 +545,7 @@
     { id: "pink-roses", name: "Pink Roses", kind: "photo", folder: "/flowers/pink-roses/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,0,20,.32)" },
     { id: "yellow-sunflowers", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,25,0,.32)", flowerScale: 1.5, tone: "brightness(0.66) saturate(1.4)", pop: [0.3, 0.15, 0] },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,25,0,.32)", flowerScale: 1.5, tone: "brightness(0.6) saturate(1.5)", pop: [0.3, 0.15, 0] },
     { id: "purple-orchids", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.4)", tone: "brightness(0.68) saturate(1.3)" },
     { id: "peach-peonies", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,

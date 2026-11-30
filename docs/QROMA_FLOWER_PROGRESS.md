@@ -64,3 +64,4 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Jasmine re-cut with --white-only (green removed from flower sprites).
 - All 10 styles pass the in-page ZXing check on the first (full-effect) attempt.
 - Next: owner phone-tests on the preview; tune per style if a phone struggles.
+- 2026-11-30 19:45: all 10 pass on first attempt after colour/3D pass. Pop only on flowers with >=60% dark neighbours. Sunflowers/orchids need deeper tone to scan. Open question to owner: white styles (inverted dark background option).
