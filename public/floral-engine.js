@@ -541,26 +541,26 @@
    * clipped to the dark-module squares, so light modules stay clean and the code scans. */
   const PHOTO_STYLES = [
     { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1d3514", shadow: "rgba(30,10,5,.42)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(30,10,5,.32)" },
     { id: "pink-roses", name: "Pink Roses", kind: "photo", folder: "/flowers/pink-roses/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1d3514", shadow: "rgba(40,0,20,.42)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,0,20,.32)" },
     { id: "yellow-sunflowers", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#173012", shadow: "rgba(40,25,0,.42)", flowerScale: 1.5, noPop: true, tone: "brightness(0.62) saturate(1.4)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,25,0,.32)", flowerScale: 1.5, tone: "brightness(0.66) saturate(1.4)", pop: [0.3, 0.15, 0] },
     { id: "purple-orchids", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.42)", tone: "brightness(0.8) saturate(1.1)" },
+      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.4)", tone: "brightness(0.68) saturate(1.3)" },
     { id: "peach-peonies", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1d3514", shadow: "rgba(60,15,5,.4)", tone: "brightness(0.85) saturate(1.15)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(60,15,5,.32)", tone: "saturate(1.35) brightness(0.9)" },
     { id: "white-jasmine", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 },
+      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.32)", lightFlowers: true, leafDensity: 2, leafTone: "brightness(1.15) saturate(1.2)" },
     { id: "blue-hydrangeas", name: "Blue Hydrangeas", kind: "photo", folder: "/flowers/blue-hydrangeas/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#14280f", shadow: "rgba(0,10,40,.42)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(0,10,40,.32)" },
     { id: "orange-tulips", name: "Orange Tulips", kind: "photo", folder: "/flowers/orange-tulips/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#173012", shadow: "rgba(60,20,0,.42)", tone: "brightness(0.72) saturate(1.2)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(60,20,0,.32)", tone: "saturate(1.3) brightness(0.8)" },
     { id: "rainbow-bouquet", name: "Mixed Rainbow Bouquet", kind: "photo", folder: "/flowers/rainbow-bouquet/", count: 11, leaves: 8,
-      bg: "#ffffff", base: "#14280f", shadow: "rgba(20,0,30,.42)", tone: "brightness(0.88)" },
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(20,0,30,.32)", tone: "saturate(1.35) brightness(0.9)" },
     // white flowers cannot be the "dark" ink: dark leaves draw the code, white roses fill the light squares
     { id: "white-roses", name: "White Roses", kind: "photo", folder: "/flowers/white-roses/", count: 10, leaves: 5,
-      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 }
+      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.32)", lightFlowers: true, leafDensity: 2, leafTone: "brightness(1.15) saturate(1.2)" }
   ];
   const imageCache = new Map();
   function loadSprites(style) {
@@ -606,11 +606,13 @@
     ctx.restore();
 
     ctx.save(); ctx.clip(region);
-    const put = (cxp, cyp, size, set) => {
+    const put = (cxp, cyp, size, set, natural) => {
       const list = set || imgs, im = list[Math.floor(rnd() * list.length)];
-      if (!set) size *= fsc;
+      if (!set && !natural) size *= fsc;
       ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(rnd() * TAU);
-      if (!set && style.tone) ctx.filter = style.tone; // deepen very bright flowers so they read as "dark"
+      // brighter, livelier colours (leaves lifted to a fresh green)
+      const f = set ? (style.leafTone || "") : style.tone;
+      if (f) ctx.filter = f;
       const s = size * (0.94 + rnd() * 0.12);
       ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore();
     };
@@ -648,7 +650,16 @@
     }
     [1, 2, 3].forEach(n => blocks[n].forEach(([x, y]) => put(X(x + n / 2), X(y + n / 2), cell * n * spill)));
     const popCells = [];
-    [1, 2].forEach(n => blocks[n].forEach(b => { if (rnd() < (n === 1 ? 0.45 : 0.6)) popCells.push([b[0], b[1], n]); }));
+    // only flowers surrounded mostly by dark squares rise out, so the spill never greys a light square
+    const darkAround = (x, y, n) => {
+      let d = 0, t = 0;
+      for (let b = -1; b <= n; b++) for (let a = -1; a <= n; a++) {
+        if (a >= 0 && a < n && b >= 0 && b < n) continue;
+        t++; if (dark(x + a, y + b)) d++;
+      }
+      return d / t;
+    };
+    [1, 2].forEach(n => blocks[n].forEach(b => { if (darkAround(b[0], b[1], n) >= 0.6 && rnd() < 0.85) popCells.push([b[0], b[1], n]); }));
     // finders: ring of flowers + one large flower over the centre
     if (!lightMode) fos.forEach(([fx, fy]) => {
       for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++)
@@ -658,21 +669,21 @@
     ctx.restore();
 
     // 3D layer: some flowers rise out of the code, spilling a little past their squares
-    const pop = lightMode || style.noPop ? 0 : [0.2, 0.1, 0][attempt] || 0;
+    const pop = lightMode ? 0 : (style.pop || [0.4, 0.22, 0])[attempt] || 0;
     if (pop) {
       ctx.save();
-      ctx.shadowColor = style.shadow; ctx.shadowBlur = cell * 0.35; ctx.shadowOffsetY = cell * 0.14;
+      ctx.shadowColor = style.shadow; ctx.shadowBlur = cell * 0.4; ctx.shadowOffsetY = cell * 0.18;
       if (leaves.length) popCells.forEach(([x, y, n]) => {
         if (rnd() < 0.35) { const a = rnd() * TAU, d = cell * n * 0.38;
           put(X(x + n / 2) + Math.cos(a) * d, X(y + n / 2) + Math.sin(a) * d, cell * (0.75 + pop), leaves); }
       });
-      popCells.forEach(([x, y, n]) => put(X(x + n / 2), X(y + n / 2), cell * n * (1 + pop)));
+      popCells.forEach(([x, y, n]) => put(X(x + n / 2), X(y + n / 2), cell * n * (1 + pop), null, true));
       fos.forEach(([fx, fy]) => {
         for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
           const ring = x === 0 || y === 0 || x === 6 || y === 6;
-          if (ring && (x + y) % 2 === 0 && rnd() < 0.7) put(X(fx + x + 0.5), X(fy + y + 0.5), cell * (1 + pop));
+          if (ring && (x + y) % 2 === 0 && rnd() < 0.8) put(X(fx + x + 0.5), X(fy + y + 0.5), cell * (1 + Math.min(pop, 0.15)), null, true);
         }
-        put(X(fx + 3.5), X(fy + 3.5), cell * 3 * (1 + pop * 0.6));
+        put(X(fx + 3.5), X(fy + 3.5), cell * 3 * (1 + Math.min(pop, 0.2) * 0.5), null, true);
       });
       ctx.restore();
     }
@@ -683,10 +694,11 @@
       const lreg = new Path2D();
       for (let y = -quiet; y < count + quiet; y++) for (let x = -quiet; x < count + quiet; x++)
         if (lightAt(x, y)) lreg.rect(X(x) - e, X(y) - e, cell + 2 * e, cell + 2 * e);
-      ctx.save(); ctx.clip(lreg);
-      ctx.shadowColor = "rgba(60,60,40,.25)"; ctx.shadowBlur = cell * 0.25; ctx.shadowOffsetY = cell * 0.08;
+      ctx.save();
+      // white flowers are not clipped: they rise out over the leaf edges (3D), module centres stay green
+      ctx.shadowColor = "rgba(20,40,10,.45)"; ctx.shadowBlur = cell * 0.4; ctx.shadowOffsetY = cell * 0.16;
       const lused = new Set(), key = (x, y) => x + "," + y;
-      const lsz = [1.1, 1.0, 0.95][attempt] || 0.95;
+      const lsz = [1.38, 1.22, 1.05][attempt] || 1.05;
       for (let y = -quiet; y < count + quiet; y++) for (let x = -quiet; x < count + quiet; x++) {
         if (!lightAt(x, y) || lused.has(key(x, y))) continue;
         const big = attempt < 2 && rnd() < 0.5 && lightAt(x + 1, y) && lightAt(x, y + 1) && lightAt(x + 1, y + 1)
