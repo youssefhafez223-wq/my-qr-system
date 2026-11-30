@@ -540,7 +540,7 @@
    * clipped to the dark-module squares, so light modules stay clean and the code scans. */
   const PHOTO_STYLES = [
     { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9,
-      bg: "#ffffff", base: "#4a0009", shadow: "rgba(40,0,5,.45)" }
+      bg: "#ffffff", base: "#1d3514", shadow: "rgba(30,10,5,.42)" }
   ];
   const imageCache = new Map();
   function loadSprites(style) {
@@ -610,6 +610,8 @@
       else take(x, y, 1);
     }
     [1, 2, 3].forEach(n => blocks[n].forEach(([x, y]) => put(X(x + n / 2), X(y + n / 2), cell * n * spill)));
+    const popCells = [];
+    [1, 2].forEach(n => blocks[n].forEach(b => { if (rnd() < (n === 1 ? 0.45 : 0.6)) popCells.push([b[0], b[1], n]); }));
     // finders: ring of flowers + one large flower over the centre
     fos.forEach(([fx, fy]) => {
       for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++)
@@ -617,6 +619,22 @@
       put(X(fx + 3.5), X(fy + 3.5), cell * 3 * Math.min(spill, 1.25));
     });
     ctx.restore();
+
+    // 3D layer: some flowers rise out of the code, spilling a little past their squares
+    const pop = [0.2, 0.1, 0][attempt] || 0;
+    if (pop) {
+      ctx.save();
+      ctx.shadowColor = style.shadow; ctx.shadowBlur = cell * 0.35; ctx.shadowOffsetY = cell * 0.14;
+      popCells.forEach(([x, y, n]) => put(X(x + n / 2), X(y + n / 2), cell * n * (1 + pop)));
+      fos.forEach(([fx, fy]) => {
+        for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+          const ring = x === 0 || y === 0 || x === 6 || y === 6;
+          if (ring && (x + y) % 2 === 0 && rnd() < 0.7) put(X(fx + x + 0.5), X(fy + y + 0.5), cell * (1 + pop));
+        }
+        put(X(fx + 3.5), X(fy + 3.5), cell * 3 * (1 + pop * 0.6));
+      });
+      ctx.restore();
+    }
     return { cell, count };
   }
 

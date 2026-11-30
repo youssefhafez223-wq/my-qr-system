@@ -41,3 +41,4 @@ everything clipped to the dark-module squares, soft drop shadow).
   shell cannot download full-res from Canva). Replace with owner's images.
 - DONE: photo-sprite renderer in floral-engine.js (PHOTO_STYLES; EC M, quiet 3, big flowers over mostly-dark 2x2/3x3 blocks, clip to dark squares, shadow). Red Roses live with owner images. Next: add the other 9 styles as owner sends sheets (cut with connected components, 256px PNGs).
   keep ZXing verification, wire into designer.
+- 3D pop layer added (2026-11-30): some flowers drawn unclipped 20% larger with shadow; attempt 1 = 10%, attempt 2 = none. Base colour dark green.
