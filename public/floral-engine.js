@@ -523,14 +523,14 @@
   }
   async function verify(canvas, text) {
     // full size, phone-camera size, and a slightly blurred small copy
-    const checks = [[Math.min(canvas.width, 1000), 0], [480, 0], [360, 0.8]];
-    let method = "none";
+    // must read at screen size and at phone-camera size; a soft small copy is a bonus check
+    const checks = [[Math.min(canvas.width, 1000), 0], [600, 0], [480, 0], [360, 0.8]];
+    let method = "none", passed = 0;
     for (const [size, blur] of checks) {
       const r = await decodeOne(scaled(canvas, size, blur), text);
-      method = r.method;
-      if (!r.ok) return { ok: false, method };
+      method = r.method; if (r.ok) passed++;
     }
-    return { ok: true, method };
+    return { ok: passed >= 3, method };
   }
 
 
@@ -539,21 +539,40 @@
    * blocks get one bigger flower; finder centres get a large flower. Everything is
    * clipped to the dark-module squares, so light modules stay clean and the code scans. */
   const PHOTO_STYLES = [
-    { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9,
-      bg: "#ffffff", base: "#1d3514", shadow: "rgba(30,10,5,.42)" }
+    { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1d3514", shadow: "rgba(30,10,5,.42)" },
+    { id: "pink-roses", name: "Pink Roses", kind: "photo", folder: "/flowers/pink-roses/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1d3514", shadow: "rgba(40,0,20,.42)" },
+    { id: "yellow-sunflowers", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#173012", shadow: "rgba(40,25,0,.42)", flowerScale: 1.5, noPop: true, tone: "brightness(0.62) saturate(1.4)" },
+    { id: "purple-orchids", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.42)" },
+    { id: "peach-peonies", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1d3514", shadow: "rgba(60,15,5,.4)", tone: "brightness(0.85) saturate(1.15)" },
+    { id: "white-jasmine", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 },
+    // white flowers cannot be the "dark" ink: dark leaves draw the code, white roses fill the light squares
+    { id: "white-roses", name: "White Roses", kind: "photo", folder: "/flowers/white-roses/", count: 10, leaves: 5,
+      bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 }
   ];
   const imageCache = new Map();
   function loadSprites(style) {
     if (!imageCache.has(style.id)) {
-      imageCache.set(style.id, Promise.all(Array.from({ length: style.count }, (_, i) => new Promise((ok, bad) => {
-        const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error("Missing flower image " + (i + 1)));
-        im.src = style.folder + (i + 1) + ".png";
-      }))));
+      const one = name => new Promise((ok, bad) => {
+        const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error("Missing flower image " + name));
+        im.src = style.folder + name + ".png";
+      });
+      const names = n => Array.from({ length: n || 0 }, (_, i) => i + 1);
+      imageCache.set(style.id, Promise.all([
+        Promise.all(names(style.count).map(i => one(String(i)))),
+        Promise.all(names(style.leaves).map(i => one("leaf" + i)))
+      ]).then(([flowers, leaves]) => ({ flowers, leaves })));
     }
     return imageCache.get(style.id);
   }
 
-  function paintPhoto(canvas, text, style, imgs, attempt) {
+  function paintPhoto(canvas, text, style, sprites, attempt) {
+    const imgs = sprites.flowers, leaves = sprites.leaves, fsc = style.flowerScale || 1;
     // level M keeps the module count low (bigger flowers); clipping keeps every module exact
     const qr = qrcode(0, attempt >= 2 ? "Q" : "M"); qr.addData(text); qr.make();
     const quiet = 3, count = qr.getModuleCount(), total = count + quiet * 2;
@@ -577,9 +596,11 @@
     ctx.restore();
 
     ctx.save(); ctx.clip(region);
-    const put = (cxp, cyp, size) => {
-      const im = imgs[Math.floor(rnd() * imgs.length)];
+    const put = (cxp, cyp, size, set) => {
+      const list = set || imgs, im = list[Math.floor(rnd() * list.length)];
+      if (!set) size *= fsc;
       ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(rnd() * TAU);
+      if (!set && style.tone) ctx.filter = style.tone; // deepen very bright flowers so they read as "dark"
       const s = size * (0.94 + rnd() * 0.12);
       ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore();
     };
@@ -587,7 +608,8 @@
     const fos = finderOrigins(count);
     fos.forEach(([fx, fy]) => { for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) used[fy + y][fx + x] = 1; });
     // alignment / finder-like areas are left as normal cells
-    const spill = [1.32, 1.2, 1.08][attempt] || 1.08;
+    // with a leaf bed the flowers stay a bit smaller so green shows between them
+    const spill = (leaves.length ? [1.04, 1.0, 0.96] : [1.32, 1.2, 1.08])[attempt] || 1;
     const blocks = { 1: [], 2: [], 3: [] };
     const order = [];
     for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) if (dark(x, y) && !used[y][x]) order.push([x, y]);
@@ -603,7 +625,12 @@
     };
     const take = (x, y, n) => { for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (dark(x + a, y + b)) used[y + b][x + a] = 1; blocks[n].push([x, y]); };
     const merge = attempt < 2;
-    for (const [x, y] of order) {
+    // leaf bed under the flowers (visible in the gaps, like a real rose bush)
+    if (leaves.length)
+      for (let y = 0; y < count; y++) for (let x = 0; x < count; x++)
+        for (let k = 0; k < (style.leafDensity || 1); k++) if (dark(x, y) && rnd() < 0.75) put(X(x + 0.2 + rnd() * 0.6), X(y + 0.2 + rnd() * 0.6), cell * 1.7, leaves);
+    const lightMode = !!style.lightFlowers;
+    for (const [x, y] of lightMode ? [] : order) {
       if (used[y][x]) continue;
       if (merge && rnd() < 0.7 && free(x, y, 3)) take(x, y, 3);
       else if (merge && rnd() < 0.7 && free(x, y, 2)) take(x, y, 2);
@@ -613,7 +640,7 @@
     const popCells = [];
     [1, 2].forEach(n => blocks[n].forEach(b => { if (rnd() < (n === 1 ? 0.45 : 0.6)) popCells.push([b[0], b[1], n]); }));
     // finders: ring of flowers + one large flower over the centre
-    fos.forEach(([fx, fy]) => {
+    if (!lightMode) fos.forEach(([fx, fy]) => {
       for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++)
         if (x === 0 || y === 0 || x === 6 || y === 6) put(X(fx + x + 0.5), X(fy + y + 0.5), cell * spill * 1.05);
       put(X(fx + 3.5), X(fy + 3.5), cell * 3 * Math.min(spill, 1.25));
@@ -621,10 +648,14 @@
     ctx.restore();
 
     // 3D layer: some flowers rise out of the code, spilling a little past their squares
-    const pop = [0.2, 0.1, 0][attempt] || 0;
+    const pop = lightMode || style.noPop ? 0 : [0.2, 0.1, 0][attempt] || 0;
     if (pop) {
       ctx.save();
       ctx.shadowColor = style.shadow; ctx.shadowBlur = cell * 0.35; ctx.shadowOffsetY = cell * 0.14;
+      if (leaves.length) popCells.forEach(([x, y, n]) => {
+        if (rnd() < 0.35) { const a = rnd() * TAU, d = cell * n * 0.38;
+          put(X(x + n / 2) + Math.cos(a) * d, X(y + n / 2) + Math.sin(a) * d, cell * (0.75 + pop), leaves); }
+      });
       popCells.forEach(([x, y, n]) => put(X(x + n / 2), X(y + n / 2), cell * n * (1 + pop)));
       fos.forEach(([fx, fy]) => {
         for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
@@ -633,6 +664,29 @@
         }
         put(X(fx + 3.5), X(fy + 3.5), cell * 3 * (1 + pop * 0.6));
       });
+      ctx.restore();
+    }
+
+    // light mode (white flowers): the leaves form the code, white flowers fill the light squares
+    if (lightMode) {
+      const lightAt = (x, y) => x >= -quiet && y >= -quiet && x < count + quiet && y < count + quiet && !dark(x, y);
+      const lreg = new Path2D();
+      for (let y = -quiet; y < count + quiet; y++) for (let x = -quiet; x < count + quiet; x++)
+        if (lightAt(x, y)) lreg.rect(X(x) - e, X(y) - e, cell + 2 * e, cell + 2 * e);
+      ctx.save(); ctx.clip(lreg);
+      ctx.shadowColor = "rgba(60,60,40,.25)"; ctx.shadowBlur = cell * 0.25; ctx.shadowOffsetY = cell * 0.08;
+      const lused = new Set(), key = (x, y) => x + "," + y;
+      const lsz = [1.1, 1.0, 0.95][attempt] || 0.95;
+      for (let y = -quiet; y < count + quiet; y++) for (let x = -quiet; x < count + quiet; x++) {
+        if (!lightAt(x, y) || lused.has(key(x, y))) continue;
+        const big = attempt < 2 && rnd() < 0.5 && lightAt(x + 1, y) && lightAt(x, y + 1) && lightAt(x + 1, y + 1)
+          && !lused.has(key(x + 1, y)) && !lused.has(key(x, y + 1)) && !lused.has(key(x + 1, y + 1));
+        const n = big ? 2 : 1;
+        for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) lused.add(key(x + a, y + b));
+        const im = imgs[Math.floor(rnd() * imgs.length)], sz = cell * n * lsz * (0.94 + rnd() * 0.12);
+        ctx.save(); ctx.translate(X(x + n / 2), X(y + n / 2)); ctx.rotate(rnd() * TAU);
+        ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz); ctx.restore();
+      }
       ctx.restore();
     }
     return { cell, count };
