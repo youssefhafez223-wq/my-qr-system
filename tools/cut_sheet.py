@@ -7,6 +7,7 @@ from PIL import Image
 from scipy import ndimage
 
 src, out = sys.argv[1], sys.argv[2]
+white_only = "--white-only" in sys.argv  # drop green bits from flower sprites (white flowers in light mode)
 os.makedirs(out, exist_ok=True)
 for f in os.listdir(out):
     if f.endswith(".png"): os.remove(os.path.join(out, f))
@@ -34,6 +35,10 @@ for idx, s in items:
     sub = canvas[ys.start - Y0:ys.stop - Y0, xs.start - X0:xs.stop - X0]
     sub[..., :3] = a[ys, xs]; sub[..., 3] = alpha[ys, xs] * reg[ys, xs] * 255
     im = Image.fromarray(canvas.astype("uint8"), "RGBA").resize((256, 256), Image.LANCZOS)
+    if not leaf and white_only:
+        px = np.asarray(im).astype(float); bright = px[..., :3].min(axis=2)
+        px[..., 3] *= np.clip((bright - 120) / 50, 0, 1)
+        im = Image.fromarray(px.astype("uint8"), "RGBA")
     if leaf: lf += 1; im.save(f"{out}/leaf{lf}.png")
     else: fl += 1; im.save(f"{out}/{fl}.png")
 import json

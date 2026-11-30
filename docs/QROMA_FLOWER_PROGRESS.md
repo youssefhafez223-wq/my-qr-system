@@ -58,3 +58,9 @@ everything clipped to the dark-module squares, soft drop shadow).
   tone brightness(0.62).
 - Next: re-run the 10-style test (Playwright harness: render + zxingcpp at several sizes), tune
   failing styles, look at the contact sheet, push, then send the owner the preview.
+
+## Status 2026-11-30 15:00
+- Fixed folder mix-ups (tulips <-> rainbow swapped back). All 10 folders verified visually.
+- Jasmine re-cut with --white-only (green removed from flower sprites).
+- All 10 styles pass the in-page ZXing check on the first (full-effect) attempt.
+- Next: owner phone-tests on the preview; tune per style if a phone struggles.

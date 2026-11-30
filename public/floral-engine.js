@@ -547,7 +547,7 @@
     { id: "yellow-sunflowers", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#173012", shadow: "rgba(40,25,0,.42)", flowerScale: 1.5, noPop: true, tone: "brightness(0.62) saturate(1.4)" },
     { id: "purple-orchids", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.42)" },
+      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.42)", tone: "brightness(0.8) saturate(1.1)" },
     { id: "peach-peonies", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1d3514", shadow: "rgba(60,15,5,.4)", tone: "brightness(0.85) saturate(1.15)" },
     { id: "white-jasmine", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
@@ -555,7 +555,7 @@
     { id: "blue-hydrangeas", name: "Blue Hydrangeas", kind: "photo", folder: "/flowers/blue-hydrangeas/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#14280f", shadow: "rgba(0,10,40,.42)" },
     { id: "orange-tulips", name: "Orange Tulips", kind: "photo", folder: "/flowers/orange-tulips/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#173012", shadow: "rgba(60,20,0,.42)", tone: "brightness(0.85) saturate(1.15)" },
+      bg: "#ffffff", base: "#173012", shadow: "rgba(60,20,0,.42)", tone: "brightness(0.72) saturate(1.2)" },
     { id: "rainbow-bouquet", name: "Mixed Rainbow Bouquet", kind: "photo", folder: "/flowers/rainbow-bouquet/", count: 11, leaves: 8,
       bg: "#ffffff", base: "#14280f", shadow: "rgba(20,0,30,.42)", tone: "brightness(0.88)" },
     // white flowers cannot be the "dark" ink: dark leaves draw the code, white roses fill the light squares
