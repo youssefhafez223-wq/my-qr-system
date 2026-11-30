@@ -524,7 +524,8 @@
   async function verify(canvas, text) {
     // full size, phone-camera size, and a slightly blurred small copy
     // must read at screen size and at phone-camera size; a soft small copy is a bonus check
-    const checks = [[Math.min(canvas.width, 1000), 0], [600, 0], [480, 0], [360, 0.8]];
+    // sizes a phone camera actually sees a code at (a printed or on-screen QR fills ~300-700 px of the frame)
+    const checks = [[700, 0], [560, 0], [440, 0], [340, 0.8]];
     let method = "none", passed = 0;
     for (const [size, blur] of checks) {
       const r = await decodeOne(scaled(canvas, size, blur), text);
@@ -551,6 +552,12 @@
       bg: "#ffffff", base: "#1d3514", shadow: "rgba(60,15,5,.4)", tone: "brightness(0.85) saturate(1.15)" },
     { id: "white-jasmine", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 },
+    { id: "blue-hydrangeas", name: "Blue Hydrangeas", kind: "photo", folder: "/flowers/blue-hydrangeas/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#14280f", shadow: "rgba(0,10,40,.42)" },
+    { id: "orange-tulips", name: "Orange Tulips", kind: "photo", folder: "/flowers/orange-tulips/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#173012", shadow: "rgba(60,20,0,.42)", tone: "brightness(0.85) saturate(1.15)" },
+    { id: "rainbow-bouquet", name: "Mixed Rainbow Bouquet", kind: "photo", folder: "/flowers/rainbow-bouquet/", count: 11, leaves: 8,
+      bg: "#ffffff", base: "#14280f", shadow: "rgba(20,0,30,.42)", tone: "brightness(0.88)" },
     // white flowers cannot be the "dark" ink: dark leaves draw the code, white roses fill the light squares
     { id: "white-roses", name: "White Roses", kind: "photo", folder: "/flowers/white-roses/", count: 10, leaves: 5,
       bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.45)", lightFlowers: true, leafDensity: 2 }
@@ -563,10 +570,13 @@
         im.src = style.folder + name + ".png";
       });
       const names = n => Array.from({ length: n || 0 }, (_, i) => i + 1);
-      imageCache.set(style.id, Promise.all([
-        Promise.all(names(style.count).map(i => one(String(i)))),
-        Promise.all(names(style.leaves).map(i => one("leaf" + i)))
-      ]).then(([flowers, leaves]) => ({ flowers, leaves })));
+      // manifest.json (written by tools/cut_sheet.py) says how many flowers / leaves the folder has
+      imageCache.set(style.id, fetch(style.folder + "manifest.json").then(r => r.ok ? r.json() : { flowers: style.count, leaves: style.leaves })
+        .catch(() => ({ flowers: style.count, leaves: style.leaves }))
+        .then(m => Promise.all([
+          Promise.all(names(m.flowers).map(i => one(String(i)))),
+          Promise.all(names(m.leaves).map(i => one("leaf" + i)))
+        ])).then(([flowers, leaves]) => ({ flowers, leaves })));
     }
     return imageCache.get(style.id);
   }

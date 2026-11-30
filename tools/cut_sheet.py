@@ -23,8 +23,9 @@ items.sort(key=lambda t: (round(t[1][0].start / (a.shape[0] / 8)), t[1][1].start
 fl = lf = 0
 for idx, s in items:
     reg = ndimage.binary_dilation(lab == idx, iterations=3)
-    rgb = a[reg]; r, g, b = rgb[:, 0].mean(), rgb[:, 1].mean(), rgb[:, 2].mean()
-    leaf = g > r * 1.15 and g > b * 1.05
+    rgb = a[(lab == idx) & (alpha > 0.9)]; r, g, b = rgb[:, 0].mean(), rgb[:, 1].mean(), rgb[:, 2].mean()
+    white_share = (rgb.min(axis=1) > 185).mean()
+    leaf = g > r * 1.05 and g > b and white_share < 0.12
     y0, y1, x0, x1 = s[0].start, s[0].stop, s[1].start, s[1].stop
     sz = max(y1 - y0, x1 - x0) + 8; cy = (y0 + y1) // 2; cx = (x0 + x1) // 2
     canvas = np.zeros((sz, sz, 4))
@@ -35,4 +36,6 @@ for idx, s in items:
     im = Image.fromarray(canvas.astype("uint8"), "RGBA").resize((256, 256), Image.LANCZOS)
     if leaf: lf += 1; im.save(f"{out}/leaf{lf}.png")
     else: fl += 1; im.save(f"{out}/{fl}.png")
+import json
+json.dump({"flowers": fl, "leaves": lf}, open(f"{out}/manifest.json", "w"))
 print(f"flowers={fl} leaves={lf}")

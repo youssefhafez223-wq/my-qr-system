@@ -42,3 +42,19 @@ everything clipped to the dark-module squares, soft drop shadow).
 - DONE: photo-sprite renderer in floral-engine.js (PHOTO_STYLES; EC M, quiet 3, big flowers over mostly-dark 2x2/3x3 blocks, clip to dark squares, shadow). Red Roses live with owner images. Next: add the other 9 styles as owner sends sheets (cut with connected components, 256px PNGs).
   keep ZXing verification, wire into designer.
 - 3D pop layer added (2026-11-30): some flowers drawn unclipped 20% larger with shadow; attempt 1 = 10%, attempt 2 = none. Base colour dark green.
+
+## Status 2026-11-30 10:22 (paused for owner's daily limit) — RESUME HERE
+- All 10 sheets received and cut into public/flowers/<id>/ (manifest.json + 1..N.png + leafN.png).
+  Re-cut any sheet: python3 tools/cut_sheet.py SHEET.png public/flowers/<id>
+- Owner's sheets (this session's uploads): red be64911e, white-roses 8380e94e, pink da7db98e,
+  sunflowers 4fbe2b16, orchids/peonies d98b5166 + c78df77b (folders were swapped by mistake and then
+  swapped back with mv — CHECK visually that purple-orchids/ holds purple orchids), jasmine 0a88450b,
+  hydrangeas 89d29bb6, tulips 3a8e314a, rainbow e0dfba21.
+- Engine: PHOTO_STYLES in public/floral-engine.js has all 10 styles. Leaf bed under flowers,
+  3D pop layer, light mode (white roses / jasmine: leaves draw the code, white flowers fill light squares).
+- Verification just changed to phone-size checks [700,560,440,340 blur] needing 3 of 4 — NOT yet re-tested.
+- Before that change, scanning passed nicely for red, white, pink roses. Others fell back to the plain
+  "attempt 2" look. Sunflowers are hardest (yellow petals too bright): currently flowerScale 1.5, noPop,
+  tone brightness(0.62).
+- Next: re-run the 10-style test (Playwright harness: render + zxingcpp at several sizes), tune
+  failing styles, look at the contact sheet, push, then send the owner the preview.
