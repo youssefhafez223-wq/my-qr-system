@@ -330,6 +330,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 .flowerOption{display:flex!important;align-items:center;gap:9px}
 .flowerSwatch{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.85);box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .flowerOption span{display:block;font-size:12px;margin:0}
+.flowerGroup{grid-column:1/-1;margin:6px 0 0;font-size:13px;color:#f4c542;letter-spacing:.04em;text-transform:uppercase}
 .flowerFallback{height:96px;border-radius:8px;background:linear-gradient(135deg,#f6d7dc,#e8f0fa);display:grid;place-items:center;font-size:30px}
 .designerChoiceRow{display:flex;flex-wrap:wrap;gap:7px}
 .designerChoice{margin:0!important;background:#26323d;color:#fff;border:1px solid #465462}
@@ -534,9 +535,9 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
         <small id="designerScanStatus" role="status">Preparing scan test…</small>
       </div>
       <div class="designerControls">
-        <h3>Flower styles</h3>
+        <h3>Styles</h3>
         <div class="flowerGallery" id="flowerGallery"></div>
-        <p class="designerHint">Every flower is drawn with code on top of a real QR code. Each design is scan-tested before you can download it.</p>
+        <p class="designerHint">Every design is drawn on top of a real QR code. Each design is scan-tested before you can download it.</p>
         <div class="designerActions">
           <button class="primary" onclick="downloadDesignerQR('full')">Download PNG</button>
           <button class="secondary" onclick="downloadDesignerSVG()">Download SVG</button>
@@ -1743,7 +1744,16 @@ function applyDesignerSettings(settings = {}) {
 function buildFlowerGallery() {
   const gallery = document.getElementById("flowerGallery");
   if (!gallery || gallery.childElementCount) return;
-  floralStyles().forEach((style, i) => {
+  let group = null, i = 0;
+  floralStyles().forEach(style => {
+    if (style.group !== group) {
+      group = style.group; i = 0;
+      const head = document.createElement("h4");
+      head.className = "flowerGroup";
+      head.textContent = group || "Styles";
+      gallery.appendChild(head);
+    }
+    i++;
     const btn = document.createElement("button");
     btn.className = "flowerOption";
     btn.dataset.flower = style.id;
@@ -1753,7 +1763,7 @@ function buildFlowerGallery() {
     thumb.className = "flowerSwatch";
     thumb.style.background = style.swatch || "#999";
     const label = document.createElement("span");
-    label.textContent = (i + 1) + ". " + style.name;
+    label.textContent = i + ". " + style.name;
     btn.append(thumb, label);
     gallery.appendChild(btn);
   });

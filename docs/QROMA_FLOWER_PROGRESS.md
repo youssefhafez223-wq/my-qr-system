@@ -67,3 +67,11 @@ everything clipped to the dark-module squares, soft drop shadow).
 - 2026-11-30 19:45: all 10 pass on first attempt after colour/3D pass. Pop only on flowers with >=60% dark neighbours. Sunflowers/orchids need deeper tone to scan. Open question to owner: white styles (inverted dark background option).
 - 2026-12-01: speed pass. Sprites are WebP (16MB -> 3MB), gallery uses static flowers/<id>/thumb.webp (regenerate after changing a style), sprites load only for the chosen style, verify exits early. Designer opens with ~550KB of flower images.
 - 2026-12-01 06:30: gallery = colour dots, preview 1024, pre-tinted sprites, lazy+preloaded ZXing, verify = 2 good reads of [600,700,480,440] (quick mode, thorough only on failure). All 10 pass attempt 0.
+
+## Art category (done, Dec 1 2026)
+- 8 art styles in `ART_STYLES` (kind "art", group "Art") in public/floral-engine.js: art-vangogh, art-monet, art-ukiyoe, art-klimt, art-egyptian, art-medieval, art-islamic, art-delft.
+- Artwork files: public/art/<name>.webp (1024px, user-generated in ChatGPT; Van Gogh is the second, Starry-Night-like version).
+- Look: whole painting visible; each module forces only a centre dot (darkened painting / cream-washed painting), EC level H, quiet zone 2. Finder eyes cut from the darkened painting (lighter than dots so stars/moon show). No light dot inside finder eyes: it breaks scanning.
+- Retries (ART_STEPS): dot .42/.5/.6, wash .65/.74/.84. All 8 pass on attempt 0.
+- Gallery now shows group headers: FLOWERS, ART (index.html buildFlowerGallery).
+- Next: wait for user feedback; merge only on "ادمج".

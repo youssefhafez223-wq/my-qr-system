@@ -750,13 +750,101 @@
     return { success: false, attempt: 2, method, error: "Could not verify this design." };
   }
 
-  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
+  /* ---------- Art styles: the painting itself is the QR code ----------
+     The whole painting stays visible. Each module only forces a small rounded dot in its centre
+     (where scanners sample): a darkened piece of the painting for dark modules, a cream-washed
+     piece for light modules. Finder eyes are cut from the darkened painting so they belong to it. */
+  const DARK = "brightness(.28) saturate(1.6)";
+  const ART_STYLES = [
+    { id: "art-vangogh", group: "Art", swatch: "radial-gradient(circle at 65% 35%,#ffd84a 0 22%,#1d3f9e 40%)", name: "Starry Night", src: "/art/vangogh.webp" },
+    { id: "art-monet", group: "Art", swatch: "radial-gradient(circle at 40% 45%,#f2a7c8 0 20%,#2f6f6a 45%,#203f8a)", name: "Water Lilies", src: "/art/monet.webp" },
+    { id: "art-ukiyoe", group: "Art", swatch: "linear-gradient(135deg,#f1e2c0 0 40%,#1f3c6e 40%)", name: "Great Wave", src: "/art/ukiyoe.webp" },
+    { id: "art-klimt", group: "Art", swatch: "radial-gradient(circle,#e6b04a 0 35%,#1c140a 60%)", name: "Golden Klimt", src: "/art/klimt.webp" },
+    { id: "art-egyptian", group: "Art", swatch: "linear-gradient(135deg,#d9a632 0 50%,#1e8f86 50%)", name: "Ancient Egypt", src: "/art/egyptian.webp" },
+    { id: "art-medieval", group: "Art", swatch: "radial-gradient(circle,#e7b54a 0 30%,#7a1712 60%)", name: "Illuminated Gold", src: "/art/medieval.webp" },
+    { id: "art-islamic", group: "Art", swatch: "radial-gradient(circle,#e8c04a 0 25%,#13245e 55%)", name: "Islamic Arabesque", src: "/art/islamic.webp" },
+    { id: "art-delft", group: "Art", swatch: "radial-gradient(circle,#2747b8 0 35%,#f4f6fb 60%)", name: "Delft Blue", src: "/art/delft.webp",
+      dark: "sepia(1) hue-rotate(185deg) saturate(6) brightness(.3)", finDark: "sepia(1) hue-rotate(185deg) saturate(6) brightness(.36)" },
+  ].map(s => Object.assign({ kind: "art" }, s));
+
+  const artCache = new Map();
+  function loadArt(style) {
+    if (!artCache.has(style.id)) {
+      artCache.set(style.id, new Promise((ok, bad) => {
+        const im = new Image(); im.decoding = "async";
+        im.onload = () => ok(im); im.onerror = () => { artCache.delete(style.id); bad(new Error("Artwork failed to load.")); };
+        im.src = style.src;
+      }));
+    }
+    return artCache.get(style.id);
+  }
+
+  // attempt 0 shows the most painting; later attempts make the code bolder
+  const ART_STEPS = [
+    { dot: .42, wash: .65, fin: 0 },
+    { dot: .5, wash: .74, fin: -.06 },
+    { dot: .6, wash: .84, fin: -.1 },
+  ];
+
+  function paintArt(canvas, text, style, im, attempt) {
+    const step = ART_STEPS[Math.min(attempt, ART_STEPS.length - 1)];
+    const q = qrcode(0, "H"); q.addData(text); q.make();
+    const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S / (n + qz * 2);
+    const x = canvas.getContext("2d");
+    const layer = (f, wash) => {
+      const l = document.createElement("canvas"); l.width = l.height = S;
+      const g = l.getContext("2d"); g.filter = f; g.drawImage(im, 0, 0, S, S); g.filter = "none";
+      if (wash) { g.globalAlpha = wash; g.fillStyle = "#fff7e2"; g.fillRect(0, 0, S, S); }
+      return l;
+    };
+    const finBright = 0.36 + step.fin;
+    const dark = layer(style.dark || DARK, 0);
+    const fdark = layer((style.finDark || "brightness(.36) saturate(1.6)").replace(/brightness\(([\d.]+)\)/, () => "brightness(" + finBright.toFixed(2) + ")"), 0);
+    const light = layer("brightness(1.4) saturate(.8)", step.wash);
+
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, S, S);
+    x.drawImage(im, 0, 0, S, S);
+    const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    const dp = new Path2D(), lp = new Path2D(), o = (1 - step.dot) / 2 * cs, w = step.dot * cs;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (fin(r, k)) continue;
+      (q.isDark(r, k) ? dp : lp).roundRect((k + qz) * cs + o, (r + qz) * cs + o, w, w, w * .3);
+    }
+    const paintIn = (path, src, rule) => { x.save(); x.clip(path, rule); x.drawImage(src, 0, 0); x.restore(); };
+    paintIn(lp, light); paintIn(dp, dark);
+    const frame = new Path2D(); frame.rect(0, 0, S, S); frame.rect(qz * cs, qz * cs, n * cs, n * cs);
+    paintIn(frame, light, "evenodd");
+    for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const px = (k + qz) * cs, py = (r + qz) * cs, W = 7 * cs;
+      const bg = new Path2D(); bg.rect(px - cs, py - cs, W + 2 * cs, W + 2 * cs); paintIn(bg, light);
+      const ring = new Path2D(); ring.roundRect(px, py, W, W, cs * 1.2); ring.roundRect(px + cs, py + cs, W - 2 * cs, W - 2 * cs, cs * .7);
+      paintIn(ring, fdark, "evenodd");
+      const eye = new Path2D(); eye.roundRect(px + 2 * cs, py + 2 * cs, 3 * cs, 3 * cs, cs * .8); paintIn(eye, fdark);
+    }
+    x.restore();
+  }
+
+  async function renderArt(canvas, text, style, opts) {
+    let im;
+    try { im = await loadArt(style); } catch (e) { return { success: false, error: e.message }; }
+    let method = "none";
+    for (let attempt = 0; attempt < ART_STEPS.length; attempt++) {
+      paintArt(canvas, text, style, im, attempt);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text); method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: ART_STEPS.length - 1, method, error: "Could not verify this design." };
+  }
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
     if (typeof qrcode !== "function") return { success: false, error: "QR library did not load." };
     const style = getStyle(styleId);
     if (style.kind === "photo") return renderPhoto(canvas, text, style, opts);
+    if (style.kind === "art") return renderArt(canvas, text, style, opts);
     let method = "none";
     for (let attempt = 0; attempt < 3; attempt++) {
       const geo = paint(canvas, text, style, attempt);
@@ -773,8 +861,9 @@
   function draw(canvas, text, styleId) {
     const style = getStyle(styleId);
     if (style.kind === "photo") return renderPhoto(canvas, text, style, { skipValidation: true });
+    if (style.kind === "art") return renderArt(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES), VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);
