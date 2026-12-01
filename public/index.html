@@ -1747,22 +1747,16 @@ function buildFlowerGallery() {
     btn.className = "flowerOption";
     btn.dataset.flower = style.id;
     btn.onclick = () => selectFlowerStyle(style.id);
-    const thumb = document.createElement("canvas");
-    thumb.className = "flowerThumb"; thumb.width = thumb.height = 360;
-    thumb.setAttribute("aria-label", style.name + " preview");
+    // ready-made small preview image (tiny download); the full flower set loads only when a style is chosen
+    const thumb = document.createElement("img");
+    thumb.className = "flowerThumb"; thumb.loading = "lazy"; thumb.decoding = "async";
+    thumb.src = (style.folder || "/flowers/" + style.id + "/") + "thumb.webp";
+    thumb.alt = style.name + " preview";
     const label = document.createElement("span");
     label.textContent = (i + 1) + ". " + style.name;
     btn.append(thumb, label);
     gallery.appendChild(btn);
   });
-  // draw thumbnails one by one so the dialog opens instantly
-  const thumbs = [...gallery.querySelectorAll("canvas")];
-  const drawNext = () => {
-    const c = thumbs.shift(); if (!c) return;
-    QromaFloral.draw(c, QR_REDIRECT_ORIGIN + "/r/preview", c.parentElement.dataset.flower);
-    setTimeout(drawNext, 0);
-  };
-  setTimeout(drawNext, 0);
 }
 
 async function openQRDesigner(code) {

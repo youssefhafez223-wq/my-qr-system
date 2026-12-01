@@ -1,6 +1,6 @@
 """Cut a ChatGPT flower sheet (flowers + leaves on white) into transparent sprites.
 usage: python3 tools/cut_sheet.py SHEET.png public/flowers/<style-id>
-Writes 1.png..N.png (flowers) and leaf1.png..leafM.png (green items), 256px."""
+Writes 1.webp..N.webp (flowers) and leaf1.webp..leafM.webp (green items), 256px."""
 import sys, os
 import numpy as np
 from PIL import Image
@@ -10,7 +10,7 @@ src, out = sys.argv[1], sys.argv[2]
 white_only = "--white-only" in sys.argv  # drop green bits from flower sprites (white flowers in light mode)
 os.makedirs(out, exist_ok=True)
 for f in os.listdir(out):
-    if f.endswith(".png"): os.remove(os.path.join(out, f))
+    if f.endswith((".png", ".webp")) and f != "thumb.webp": os.remove(os.path.join(out, f))
 a = np.asarray(Image.open(src).convert("RGB")).astype(float)
 mn = a.min(axis=2)
 alpha = np.clip((240 - mn) / 40, 0, 1)
@@ -39,8 +39,8 @@ for idx, s in items:
         px = np.asarray(im).astype(float); bright = px[..., :3].min(axis=2)
         px[..., 3] *= np.clip((bright - 120) / 50, 0, 1)
         im = Image.fromarray(px.astype("uint8"), "RGBA")
-    if leaf: lf += 1; im.save(f"{out}/leaf{lf}.png")
-    else: fl += 1; im.save(f"{out}/{fl}.png")
+    if leaf: lf += 1; im.save(f"{out}/leaf{lf}.webp", "WEBP", quality=80, method=3)
+    else: fl += 1; im.save(f"{out}/{fl}.webp", "WEBP", quality=80, method=3)
 import json
 json.dump({"flowers": fl, "leaves": lf}, open(f"{out}/manifest.json", "w"))
 print(f"flowers={fl} leaves={lf}")

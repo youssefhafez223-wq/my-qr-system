@@ -526,10 +526,12 @@
     // must read at screen size and at phone-camera size; a soft small copy is a bonus check
     // sizes a phone camera actually sees a code at (a printed or on-screen QR fills ~300-700 px of the frame)
     const checks = [[700, 0], [560, 0], [440, 0], [340, 0.8]];
-    let method = "none", passed = 0;
+    let method = "none", passed = 0, failed = 0;
     for (const [size, blur] of checks) {
       const r = await decodeOne(scaled(canvas, size, blur), text);
-      method = r.method; if (r.ok) passed++;
+      method = r.method; if (r.ok) passed++; else failed++;
+      if (passed >= 3) return { ok: true, method };   // stop as soon as the answer is known
+      if (failed >= 2) return { ok: false, method };
     }
     return { ok: passed >= 3, method };
   }
@@ -567,7 +569,7 @@
     if (!imageCache.has(style.id)) {
       const one = name => new Promise((ok, bad) => {
         const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error("Missing flower image " + name));
-        im.src = style.folder + name + ".png";
+        im.src = style.folder + name + ".webp";
       });
       const names = n => Array.from({ length: n || 0 }, (_, i) => i + 1);
       // manifest.json (written by tools/cut_sheet.py) says how many flowers / leaves the folder has
