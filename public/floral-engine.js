@@ -499,12 +499,24 @@
     ctx.drawImage(canvas, 0, 0, size, size);
     return c;
   }
-  async function decodeOne(c, text) {
+  // the scanner library is only downloaded the first time a design is checked
+  let zxingPromise = null;
+  function loadZXing() {
+    if (global.ZXingWASM) return Promise.resolve();
+    if (!zxingPromise) zxingPromise = new Promise(ok => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/iife/reader/index.js";
+      sc.onload = sc.onerror = () => ok(); document.head.appendChild(sc);
+    });
+    return zxingPromise;
+  }
+  async function decodeOne(c, text, hard) {
     const ctx = c.getContext("2d", { willReadFrequently: true });
     const img = ctx.getImageData(0, 0, c.width, c.height);
+    await loadZXing();
     if (global.ZXingWASM && global.ZXingWASM.readBarcodes) {
       try {
-        const res = await global.ZXingWASM.readBarcodes(img, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 1 });
+        const res = await global.ZXingWASM.readBarcodes(img, { formats: ["QRCode"], tryHarder: !!hard, maxNumberOfSymbols: 1 });
         return { ok: res.some(r => r.text === text), method: "ZXing" };
       } catch (e) { /* wasm unavailable – fall through */ }
     }
@@ -522,18 +534,19 @@
     return { ok: false, method: "none" };
   }
   async function verify(canvas, text) {
-    // full size, phone-camera size, and a slightly blurred small copy
-    // must read at screen size and at phone-camera size; a soft small copy is a bonus check
-    // sizes a phone camera actually sees a code at (a printed or on-screen QR fills ~300-700 px of the frame)
-    const checks = [[700, 0], [560, 0], [440, 0], [340, 0.8]];
+    // fast on phones: two camera-sized reads in quick mode; only a failed read is retried in thorough mode
+    // needs 2 good reads out of these camera-sized copies; stops as soon as the answer is known
+    const checks = [600, 700, 480, 440];
     let method = "none", passed = 0, failed = 0;
-    for (const [size, blur] of checks) {
-      const r = await decodeOne(scaled(canvas, size, blur), text);
+    for (const size of checks) {
+      const img = scaled(canvas, size, 0);
+      let r = await decodeOne(img, text, false);
+      if (!r.ok) r = await decodeOne(img, text, true);
       method = r.method; if (r.ok) passed++; else failed++;
-      if (passed >= 3) return { ok: true, method };   // stop as soon as the answer is known
-      if (failed >= 2) return { ok: false, method };
+      if (passed >= 2) return { ok: true, method };
+      if (failed >= 3) break;
     }
-    return { ok: passed >= 3, method };
+    return { ok: false, method };
   }
 
 
@@ -542,29 +555,35 @@
    * blocks get one bigger flower; finder centres get a large flower. Everything is
    * clipped to the dark-module squares, so light modules stay clean and the code scans. */
   const PHOTO_STYLES = [
-    { id: "red-roses", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9, leaves: 6,
+    { id: "red-roses", swatch: "#c1121f", name: "Red Roses", kind: "photo", folder: "/flowers/red-roses/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(30,10,5,.32)" },
-    { id: "pink-roses", name: "Pink Roses", kind: "photo", folder: "/flowers/pink-roses/", count: 9, leaves: 6,
+    { id: "pink-roses", swatch: "#d6247a", name: "Pink Roses", kind: "photo", folder: "/flowers/pink-roses/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,0,20,.32)" },
-    { id: "yellow-sunflowers", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
+    { id: "yellow-sunflowers", swatch: "radial-gradient(circle,#4a2a0a 35%,#f5b700 37%)", name: "Yellow Sunflowers", kind: "photo", folder: "/flowers/yellow-sunflowers/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(40,25,0,.32)", flowerScale: 1.5, tone: "brightness(0.6) saturate(1.5)", pop: [0.3, 0.15, 0] },
-    { id: "purple-orchids", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.4)", tone: "brightness(0.68) saturate(1.3)" },
-    { id: "peach-peonies", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,
+    { id: "purple-orchids", swatch: "#7b1fa2", name: "Purple Orchids", kind: "photo", folder: "/flowers/purple-orchids/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1a2a12", shadow: "rgba(30,0,40,.4)", tone: "brightness(0.64) saturate(1.3)" },
+    { id: "peach-peonies", swatch: "#f0645a", name: "Peach Peonies", kind: "photo", folder: "/flowers/peach-peonies/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(60,15,5,.32)", tone: "saturate(1.35) brightness(0.9)" },
-    { id: "white-jasmine", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
+    { id: "white-jasmine", swatch: "linear-gradient(135deg,#ffffff 50%,#1f4d24 50%)", name: "White Jasmine", kind: "photo", folder: "/flowers/white-jasmine/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.32)", lightFlowers: true, leafDensity: 2, leafTone: "brightness(1.15) saturate(1.2)" },
-    { id: "blue-hydrangeas", name: "Blue Hydrangeas", kind: "photo", folder: "/flowers/blue-hydrangeas/", count: 9, leaves: 6,
+    { id: "blue-hydrangeas", swatch: "#1e4fd0", name: "Blue Hydrangeas", kind: "photo", folder: "/flowers/blue-hydrangeas/", count: 9, leaves: 6,
       bg: "#ffffff", base: "#1b3513", shadow: "rgba(0,10,40,.32)" },
-    { id: "orange-tulips", name: "Orange Tulips", kind: "photo", folder: "/flowers/orange-tulips/", count: 9, leaves: 6,
-      bg: "#ffffff", base: "#1b3513", shadow: "rgba(60,20,0,.32)", tone: "saturate(1.3) brightness(0.8)" },
-    { id: "rainbow-bouquet", name: "Mixed Rainbow Bouquet", kind: "photo", folder: "/flowers/rainbow-bouquet/", count: 11, leaves: 8,
-      bg: "#ffffff", base: "#1b3513", shadow: "rgba(20,0,30,.32)", tone: "saturate(1.35) brightness(0.9)" },
+    { id: "orange-tulips", swatch: "#ff6a13", name: "Orange Tulips", kind: "photo", folder: "/flowers/orange-tulips/", count: 9, leaves: 6,
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(60,20,0,.32)", tone: "saturate(1.3) brightness(0.76)" },
+    { id: "rainbow-bouquet", swatch: "conic-gradient(#e53935,#ff9800,#d81b60,#8e24aa,#1e88e5,#e53935)", name: "Mixed Rainbow Bouquet", kind: "photo", folder: "/flowers/rainbow-bouquet/", count: 11, leaves: 8,
+      bg: "#ffffff", base: "#1b3513", shadow: "rgba(20,0,30,.32)", tone: "saturate(1.35) brightness(0.8)" },
     // white flowers cannot be the "dark" ink: dark leaves draw the code, white roses fill the light squares
-    { id: "white-roses", name: "White Roses", kind: "photo", folder: "/flowers/white-roses/", count: 10, leaves: 5,
+    { id: "white-roses", swatch: "linear-gradient(135deg,#fffaf0 50%,#1f4d24 50%)", name: "White Roses", kind: "photo", folder: "/flowers/white-roses/", count: 10, leaves: 5,
       bg: "#ffffff", base: "#0f2410", shadow: "rgba(0,20,0,.32)", lightFlowers: true, leafDensity: 2, leafTone: "brightness(1.15) saturate(1.2)" }
   ];
   const imageCache = new Map();
+  // apply a colour filter once per sprite instead of on every draw
+  function tinted(im, filter) {
+    if (!filter) return im;
+    const c = document.createElement("canvas"); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+    const x = c.getContext("2d"); x.filter = filter; x.drawImage(im, 0, 0); return c;
+  }
   function loadSprites(style) {
     if (!imageCache.has(style.id)) {
       const one = name => new Promise((ok, bad) => {
@@ -578,7 +597,10 @@
         .then(m => Promise.all([
           Promise.all(names(m.flowers).map(i => one(String(i)))),
           Promise.all(names(m.leaves).map(i => one("leaf" + i)))
-        ])).then(([flowers, leaves]) => ({ flowers, leaves })));
+        ])).then(([flowers, leaves]) => ({
+          flowers: flowers.map(im => tinted(im, style.tone)),
+          leaves: leaves.map(im => tinted(im, style.leafTone))
+        })));
     }
     return imageCache.get(style.id);
   }
@@ -613,8 +635,7 @@
       if (!set && !natural) size *= fsc;
       ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(rnd() * TAU);
       // brighter, livelier colours (leaves lifted to a fresh green)
-      const f = set ? (style.leafTone || "") : style.tone;
-      if (f) ctx.filter = f;
+      // colours are pre-applied to the sprites (see tinted)
       const s = size * (0.94 + rnd() * 0.12);
       ctx.drawImage(im, -s / 2, -s / 2, s, s); ctx.restore();
     };
@@ -755,5 +776,5 @@
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { STYLES: PHOTO_STYLES, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);

@@ -9,7 +9,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/iife/reader/index.js"></script>
 <script src="/floral-engine.js"></script>
 
 <style>
@@ -324,11 +323,13 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 .designerPreview small{margin-top:12px;color:#52606d;text-align:center}
 .designerControls{min-width:0}
 .designerControls h3{font-size:15px;margin:14px 0 9px;color:#f4c542}
-.flowerGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.flowerGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .flowerOption{margin:0!important;padding:7px!important;background:#1a2530;border:1px solid #344351;border-radius:12px;color:#fff;text-align:left;min-width:0}
 .flowerOption.selected{border:2px solid #f4c542;background:#28313a}
 .flowerThumb{width:100%;aspect-ratio:1;display:block;border-radius:8px;background:#fff;border:1px solid #e5e7eb}
-.flowerOption span{display:block;font-size:12px;margin:7px 2px 2px}
+.flowerOption{display:flex!important;align-items:center;gap:9px}
+.flowerSwatch{flex:0 0 26px;width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.85);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.flowerOption span{display:block;font-size:12px;margin:0}
 .flowerFallback{height:96px;border-radius:8px;background:linear-gradient(135deg,#f6d7dc,#e8f0fa);display:grid;place-items:center;font-size:30px}
 .designerChoiceRow{display:flex;flex-wrap:wrap;gap:7px}
 .designerChoice{margin:0!important;background:#26323d;color:#fff;border:1px solid #465462}
@@ -528,7 +529,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
     </div>
     <div class="designerGrid">
       <div class="designerPreview">
-        <canvas id="designerCanvas" width="2048" height="2048" aria-label="QR design preview"></canvas>
+        <canvas id="designerCanvas" width="1024" height="1024" aria-label="QR design preview"></canvas>
         <small id="designerAddress"></small>
         <small id="designerScanStatus" role="status">Preparing scan test…</small>
       </div>
@@ -1747,11 +1748,10 @@ function buildFlowerGallery() {
     btn.className = "flowerOption";
     btn.dataset.flower = style.id;
     btn.onclick = () => selectFlowerStyle(style.id);
-    // ready-made small preview image (tiny download); the full flower set loads only when a style is chosen
-    const thumb = document.createElement("img");
-    thumb.className = "flowerThumb"; thumb.loading = "lazy"; thumb.decoding = "async";
-    thumb.src = (style.folder || "/flowers/" + style.id + "/") + "thumb.webp";
-    thumb.alt = style.name + " preview";
+    // just a colour dot per style (no images to download); the flowers load only when a style is chosen
+    const thumb = document.createElement("i");
+    thumb.className = "flowerSwatch";
+    thumb.style.background = style.swatch || "#999";
     const label = document.createElement("span");
     label.textContent = (i + 1) + ". " + style.name;
     btn.append(thumb, label);
@@ -1762,6 +1762,7 @@ function buildFlowerGallery() {
 async function openQRDesigner(code) {
   if (!code) return alert("Create or choose a QR code first.");
   if (!window.QromaFloral) return alert("The flower designer did not load. Refresh the page and try again.");
+  QromaFloral.preloadScanner(); // start downloading the scanner while the first design is drawn
   designerCode = code;
   currentQR = code;
   document.getElementById("designerOverlay").classList.add("open");
