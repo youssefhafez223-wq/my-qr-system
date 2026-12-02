@@ -82,3 +82,7 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Retries (GEL_STEPS): merge less each attempt. All pass on attempt 0.
 - Caveat: light-on-dark code. Modern phones read it; some old scanner apps may not.
 - Tuning knob: more merge = blur/contrast in GEL_STEPS[0]. User also showed a "Gilded Leather" reference with very merged blobs (not done).
+
+## Neon hidden (Dec 2 2026)
+- Owner's phone scanned only ~2 of the 10 Neon styles (light-on-dark inverted codes). Neon removed from the gallery (code kept in floral-engine.js as GEL_STYLES; re-enable by adding it back to the STYLES concat).
+- If revived: use normal polarity (dark blobs on a light background) so every scanner app reads it.
