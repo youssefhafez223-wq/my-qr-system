@@ -97,3 +97,8 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Burger now places real food pieces (patty, pickle, olive, onion; sprites in public/food/burger/, 16 files + manifest, same manifest format as flowers) on each dark module, over the dark texture. Rotated randomly, shadowed. Last retry drops the pieces for a plain texture.
 - Per-food files: `<name>-light.webp`, `<name>-dark.webp`, `public/food/<name>/` sprites. Add entry to FOOD_STYLES with `sprites` and `spriteScale`.
 - Verified Dec 2: flowers, art and burger still pass on attempt 0 (nothing was lost; remote branch unchanged by other tools).
+
+## Food scenes (Dec 2 2026) - replaces the texture burger in the gallery
+- `SCENES` + `FOOD_STYLES` (kind "scene", group "Food") in floral-engine.js: 10 drawn-in-code foods, no images: Chocolate Cake, Tiramisu, Sushi, Donuts, Waffle, Kunafa, Pizza, Cookie, Pancakes, Berry Cheesecake. Dark food pieces on a light surface, object with visible sides, plate. All pass on attempt 0.
+- Old texture burger kept as `TEXTURE_FOOD` (hidden). Burger sprites in public/food/burger/ unused for now.
+- LIMIT: procedural drawing looks like stylised desserts, not photoreal like the user's reference collage. A photoreal version needs per-food photos (see chat).
