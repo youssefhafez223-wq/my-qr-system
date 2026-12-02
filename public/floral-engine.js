@@ -920,7 +920,7 @@
 
   /* ---------- Food styles: two real food textures. Light food = background, dark food = the code ---------- */
   const FOOD_STYLES = [
-    { id: "food-burger", name: "Burger", light: "/food/burger-light.webp", dark: "/food/burger-dark.webp", darkFilter: "brightness(.62) contrast(1.15)",
+    { id: "food-burger", name: "Burger", light: "/food/burger-light.webp", dark: "/food/burger-dark.webp", darkFilter: "brightness(.62) contrast(1.15)", sprites: "/food/burger/", spriteScale: 1.18,
       swatch: "linear-gradient(135deg,#f3c13a 0 50%,#6a2f1c 50%)" },
   ].map(s => Object.assign({ kind: "food", group: "Food" }, s));
 
@@ -934,7 +934,16 @@
   }
   const FOOD_STEPS = [{ pad: 0, wash: .0, shade: .0 }, { pad: 0, wash: .25, shade: .12 }, { pad: 0, wash: .45, shade: .25 }];
 
-  function paintFood(canvas, text, style, imgs, attempt) {
+  function foodRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const foodSpriteCache = new Map();
+  function loadFoodSprites(style) {
+    if (!style.sprites) return Promise.resolve([]);
+    if (!foodSpriteCache.has(style.id)) foodSpriteCache.set(style.id, fetch(style.sprites + "manifest.json").then(r => r.json())
+      .then(m => Promise.all(Array.from({ length: m.flowers }, (_, i) => loadImg(style.sprites + (i + 1) + ".webp")))));
+    return foodSpriteCache.get(style.id);
+  }
+
+  function paintFood(canvas, text, style, imgs, attempt, sprites) {
     const st = FOOD_STEPS[Math.min(attempt, FOOD_STEPS.length - 1)];
     const q = qrcode(0, "Q"); q.addData(text); q.make();
     const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S / (n + qz * 2);
@@ -962,6 +971,19 @@
     // soft shadow gives the food some height
     x.save(); x.shadowColor = "rgba(40,15,0,.55)"; x.shadowBlur = cs * .35; x.shadowOffsetY = cs * .12; x.fillStyle = "#3a1608"; x.fill(path, "nonzero"); x.restore();
     x.save(); x.clip(path); x.drawImage(darkL, 0, 0); x.restore();
+    // food pieces sitting on the dark modules
+    if (sprites && sprites.length && attempt < 2) {
+      const rnd = foodRng(n * 977 + text.length), sc = (style.spriteScale || 1.15) * (attempt ? .9 : 1);
+      const piece = (cx, cy) => {
+        const im = sprites[Math.floor(rnd() * sprites.length)], sz = cs * sc * (.92 + rnd() * .2), rot = rnd() * Math.PI * 2;
+        x.save(); x.translate(cx, cy); x.rotate(rot); x.shadowColor = "rgba(30,10,0,.5)"; x.shadowBlur = cs * .25; x.shadowOffsetY = cs * .08;
+        x.drawImage(im, -sz / 2, -sz / 2, sz, sz); x.restore();
+      };
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+        if (!q.isDark(r, k)) continue;
+        piece((k + qz + .5) * cs, (r + qz + .5) * cs);
+      }
+    }
     // ring/eye geometry uses evenodd inside the nonzero path, so redraw the finder holes in light food
     for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
       const px = (k + qz) * cs, py = (r + qz) * cs;
@@ -974,11 +996,11 @@
   }
 
   async function renderFood(canvas, text, style, opts) {
-    let imgs;
-    try { imgs = await Promise.all([loadImg(style.light), loadImg(style.dark)]); } catch (e) { return { success: false, error: e.message }; }
+    let imgs, sprites = [];
+    try { imgs = await Promise.all([loadImg(style.light), loadImg(style.dark)]); sprites = await loadFoodSprites(style).catch(() => []); } catch (e) { return { success: false, error: e.message }; }
     let method = "none";
     for (let attempt = 0; attempt < FOOD_STEPS.length; attempt++) {
-      paintFood(canvas, text, style, imgs, attempt);
+      paintFood(canvas, text, style, imgs, attempt, sprites);
       if (opts.skipValidation) return { success: true, attempt, unverified: true };
       const v = await verify(canvas, text); method = v.method;
       if (v.ok) return { success: true, attempt, method, decoded: text };

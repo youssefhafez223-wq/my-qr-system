@@ -92,3 +92,8 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Look: dark food fills the dark modules (rounded, slight overlap, soft shadow), finder eyes are rings of dark food. Retries add a cream wash / darker shade.
 - Done: Burger (cheese + patty), scans 7/8 in blur tests. Wanted next (user's list): Pizza, Shawarma, Sushi, Chocolate Cake, Kunafa, Waffle, Donuts. Dark/light pairs: pizza = mozzarella / tomato+pepperoni; shawarma = tahini / grilled meat; sushi = rice / nori; cake = vanilla cream / dark chocolate; kunafa = golden / pistachio; waffle = golden waffle / chocolate sauce; donuts = pink-white icing / chocolate glaze.
 - To add one: save two 1024px WebP files, add an entry to FOOD_STYLES (tune darkFilter), run the scan tests.
+
+## Food: burger pieces (Dec 2 2026)
+- Burger now places real food pieces (patty, pickle, olive, onion; sprites in public/food/burger/, 16 files + manifest, same manifest format as flowers) on each dark module, over the dark texture. Rotated randomly, shadowed. Last retry drops the pieces for a plain texture.
+- Per-food files: `<name>-light.webp`, `<name>-dark.webp`, `public/food/<name>/` sprites. Add entry to FOOD_STYLES with `sprites` and `spriteScale`.
+- Verified Dec 2: flowers, art and burger still pass on attempt 0 (nothing was lost; remote branch unchanged by other tools).
