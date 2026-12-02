@@ -86,3 +86,9 @@ everything clipped to the dark-module squares, soft drop shadow).
 ## Neon hidden (Dec 2 2026)
 - Owner's phone scanned only ~2 of the 10 Neon styles (light-on-dark inverted codes). Neon removed from the gallery (code kept in floral-engine.js as GEL_STYLES; re-enable by adding it back to the STYLES concat).
 - If revived: use normal polarity (dark blobs on a light background) so every scanner app reads it.
+
+## Food category (started, Dec 2 2026)
+- `FOOD_STYLES` (kind "food", group "Food") in floral-engine.js. Each style = 2 square textures in public/food/: `<name>-light.webp` (background, light food) and `<name>-dark.webp` (the code, dark food). Dark on light ONLY (inverted codes failed on the owner's phone).
+- Look: dark food fills the dark modules (rounded, slight overlap, soft shadow), finder eyes are rings of dark food. Retries add a cream wash / darker shade.
+- Done: Burger (cheese + patty), scans 7/8 in blur tests. Wanted next (user's list): Pizza, Shawarma, Sushi, Chocolate Cake, Kunafa, Waffle, Donuts. Dark/light pairs: pizza = mozzarella / tomato+pepperoni; shawarma = tahini / grilled meat; sushi = rice / nori; cake = vanilla cream / dark chocolate; kunafa = golden / pistachio; waffle = golden waffle / chocolate sauce; donuts = pink-white icing / chocolate glaze.
+- To add one: save two 1024px WebP files, add an entry to FOOD_STYLES (tune darkFilter), run the scan tests.

@@ -917,7 +917,76 @@
     return { success: false, attempt: GEL_STEPS.length - 1, method, error: "Could not verify this design." };
   }
 
-  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
+
+  /* ---------- Food styles: two real food textures. Light food = background, dark food = the code ---------- */
+  const FOOD_STYLES = [
+    { id: "food-burger", name: "Burger", light: "/food/burger-light.webp", dark: "/food/burger-dark.webp", darkFilter: "brightness(.62) contrast(1.15)",
+      swatch: "linear-gradient(135deg,#f3c13a 0 50%,#6a2f1c 50%)" },
+  ].map(s => Object.assign({ kind: "food", group: "Food" }, s));
+
+  const foodCache = new Map();
+  function loadImg(src) {
+    if (!foodCache.has(src)) foodCache.set(src, new Promise((ok, bad) => {
+      const im = new Image(); im.decoding = "async"; im.onload = () => ok(im);
+      im.onerror = () => { foodCache.delete(src); bad(new Error("Image failed to load.")); }; im.src = src;
+    }));
+    return foodCache.get(src);
+  }
+  const FOOD_STEPS = [{ pad: 0, wash: .0, shade: .0 }, { pad: 0, wash: .25, shade: .12 }, { pad: 0, wash: .45, shade: .25 }];
+
+  function paintFood(canvas, text, style, imgs, attempt) {
+    const st = FOOD_STEPS[Math.min(attempt, FOOD_STEPS.length - 1)];
+    const q = qrcode(0, "Q"); q.addData(text); q.make();
+    const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S / (n + qz * 2);
+    const x = canvas.getContext("2d");
+    const mk = () => { const c = document.createElement("canvas"); c.width = c.height = S; return c; };
+    const lightL = mk(), lg = lightL.getContext("2d");
+    lg.drawImage(imgs[0], 0, 0, S, S);
+    if (st.wash) { lg.globalAlpha = st.wash; lg.fillStyle = "#fff4cf"; lg.fillRect(0, 0, S, S); }
+    const darkL = mk(), dg = darkL.getContext("2d");
+    dg.filter = style.darkFilter || "none"; dg.drawImage(imgs[1], 0, 0, S, S); dg.filter = "none";
+    if (st.shade) { dg.globalAlpha = st.shade; dg.fillStyle = "#1a0a04"; dg.fillRect(0, 0, S, S); }
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, S, S);
+    x.drawImage(lightL, 0, 0);
+    const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    const path = new Path2D(), ov = cs * .04, rr = cs * .32;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (fin(r, k) || !q.isDark(r, k)) continue;
+      path.roundRect((k + qz) * cs - ov, (r + qz) * cs - ov, cs + 2 * ov, cs + 2 * ov, rr);
+    }
+    for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const px = (k + qz) * cs, py = (r + qz) * cs;
+      path.roundRect(px, py, 7 * cs, 7 * cs, cs * 1.3); path.roundRect(px + cs, py + cs, 5 * cs, 5 * cs, cs * .8);
+      path.roundRect(px + 2 * cs, py + 2 * cs, 3 * cs, 3 * cs, cs * .7);
+    }
+    // soft shadow gives the food some height
+    x.save(); x.shadowColor = "rgba(40,15,0,.55)"; x.shadowBlur = cs * .35; x.shadowOffsetY = cs * .12; x.fillStyle = "#3a1608"; x.fill(path, "nonzero"); x.restore();
+    x.save(); x.clip(path); x.drawImage(darkL, 0, 0); x.restore();
+    // ring/eye geometry uses evenodd inside the nonzero path, so redraw the finder holes in light food
+    for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const px = (k + qz) * cs, py = (r + qz) * cs;
+      const hole = new Path2D(); hole.roundRect(px + cs, py + cs, 5 * cs, 5 * cs, cs * .8);
+      const eye = new Path2D(); eye.roundRect(px + 2 * cs, py + 2 * cs, 3 * cs, 3 * cs, cs * .7);
+      x.save(); x.clip(hole); x.drawImage(lightL, 0, 0); x.restore();
+      x.save(); x.clip(eye); x.drawImage(darkL, 0, 0); x.restore();
+    }
+    x.restore();
+  }
+
+  async function renderFood(canvas, text, style, opts) {
+    let imgs;
+    try { imgs = await Promise.all([loadImg(style.light), loadImg(style.dark)]); } catch (e) { return { success: false, error: e.message }; }
+    let method = "none";
+    for (let attempt = 0; attempt < FOOD_STEPS.length; attempt++) {
+      paintFood(canvas, text, style, imgs, attempt);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text); method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: FOOD_STEPS.length - 1, method, error: "Could not verify this design." };
+  }
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || FOOD_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
@@ -926,6 +995,7 @@
     if (style.kind === "photo") return renderPhoto(canvas, text, style, opts);
     if (style.kind === "art") return renderArt(canvas, text, style, opts);
     if (style.kind === "gel") return renderGel(canvas, text, style, opts);
+    if (style.kind === "food") return renderFood(canvas, text, style, opts);
     let method = "none";
     for (let attempt = 0; attempt < 3; attempt++) {
       const geo = paint(canvas, text, style, attempt);
@@ -944,8 +1014,9 @@
     if (style.kind === "photo") return renderPhoto(canvas, text, style, { skipValidation: true });
     if (style.kind === "art") return renderArt(canvas, text, style, { skipValidation: true });
     if (style.kind === "gel") return renderGel(canvas, text, style, { skipValidation: true });
+    if (style.kind === "food") return renderFood(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES, FOOD_STYLES) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);
