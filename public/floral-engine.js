@@ -837,7 +837,87 @@
     return { success: false, attempt: ART_STEPS.length - 1, method, error: "Could not verify this design." };
   }
 
-  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
+
+  /* ---------- Neon gel styles: glossy liquid blobs on a dark background ----------
+     Data modules are drawn as rounded shapes, blurred and thresholded so neighbours melt together,
+     then shaded with a gradient, a bevel and a glow. Finder eyes are drawn crisp afterwards so the
+     scanner always finds them. Later attempts merge less and make the shapes bolder. */
+  const GEL_STYLES = [
+    ["cyan", "Electric Cyan", 190, 100, 55], ["pink", "Neon Pink", 322, 100, 62], ["lime", "Lime Green", 85, 100, 50],
+    ["orange", "Bright Orange", 26, 100, 54], ["violet", "Violet", 270, 100, 66], ["yellow", "Golden Yellow", 46, 100, 55],
+    ["aqua", "Aqua Turquoise", 172, 100, 52], ["ice", "Ice White", 214, 45, 88], ["red", "Hot Red", 356, 100, 64], ["mint", "Mint Green", 140, 100, 56],
+  ].map(([id, name, h, sa, li]) => ({ kind: "gel", id: "gel-" + id, group: "Neon", name, hue: h, sat: sa, light: li,
+    swatch: "linear-gradient(135deg,hsl(" + h + "," + sa + "%," + Math.min(li + 14, 92) + "%),hsl(" + h + "," + sa + "%," + (li - 18) + "%))" }));
+
+  const GEL_STEPS = [
+    { size: .9, blur: .3, contrast: 8 },
+    { size: .84, blur: .22, contrast: 10 },
+    { size: .76, blur: .12, contrast: 14 },
+  ];
+
+  function paintGel(canvas, text, style, attempt) {
+    const st = GEL_STEPS[Math.min(attempt, GEL_STEPS.length - 1)];
+    const q = qrcode(0, "Q"); q.addData(text); q.make();
+    const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S / (n + qz * 2);
+    const mk = () => { const c = document.createElement("canvas"); c.width = c.height = S; return c; };
+    const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    const hsl = (l, a = 1) => "hsla(" + style.hue + "," + style.sat + "%," + l + "%," + a + ")";
+    const L = style.light;
+    // 1. blob mask
+    const m = mk(), mg = m.getContext("2d");
+    mg.fillStyle = "#000"; mg.fillRect(0, 0, S, S); mg.fillStyle = "#fff";
+    const off = (1 - st.size) / 2 * cs;
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (fin(r, k) || !q.isDark(r, k)) continue;
+      mg.beginPath(); mg.roundRect((k + qz) * cs + off, (r + qz) * cs + off, st.size * cs, st.size * cs, st.size * cs * .5); mg.fill();
+    }
+    const goo = mk(), gg = goo.getContext("2d");
+    gg.filter = "blur(" + (cs * st.blur) + "px) contrast(" + st.contrast + ")"; gg.drawImage(m, 0, 0); gg.filter = "none";
+    const id = gg.getImageData(0, 0, S, S), d = id.data;
+    for (let i = 0; i < d.length; i += 4) { d[i + 3] = d[i]; d[i] = d[i + 1] = d[i + 2] = 255; }
+    gg.putImageData(id, 0, 0);
+    // 2. finder eyes, crisp, added to the same mask
+    const eyes = mk(), eg = eyes.getContext("2d"); eg.fillStyle = "#fff";
+    for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const px = (k + qz) * cs, py = (r + qz) * cs;
+      eg.beginPath(); eg.roundRect(px, py, 7 * cs, 7 * cs, cs * 1.4); eg.roundRect(px + cs, py + cs, 5 * cs, 5 * cs, cs * .9); eg.fill("evenodd");
+      eg.beginPath(); eg.roundRect(px + 2 * cs, py + 2 * cs, 3 * cs, 3 * cs, cs * .8); eg.fill();
+    }
+    gg.drawImage(eyes, 0, 0);
+    // 3. shading
+    const x = canvas.getContext("2d");
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0);
+    const bg = x.createRadialGradient(S / 2, S / 2, S * .1, S / 2, S / 2, S * .75);
+    bg.addColorStop(0, hsl(style.light > 80 ? 14 : 9)); bg.addColorStop(1, hsl(style.light > 80 ? 6 : 3));
+    x.fillStyle = bg; x.fillRect(0, 0, S, S);
+    const paint = (fill) => { const t = mk(), a = t.getContext("2d"); a.drawImage(goo, 0, 0); a.globalCompositeOperation = "source-in"; a.fillStyle = fill; a.fillRect(0, 0, S, S); return t; };
+    x.save(); x.filter = "blur(" + (cs * .22) + "px)"; x.globalAlpha = .55; x.drawImage(paint(hsl(L - 6)), 0, 0); x.restore();
+    const gr = x.createLinearGradient(0, 0, S, S);
+    gr.addColorStop(0, hsl(Math.min(L + 8, 96))); gr.addColorStop(.5, hsl(L)); gr.addColorStop(1, hsl(L - 12));
+    x.drawImage(paint(gr), 0, 0);
+    const edge = (dx, dy, fill, blur) => {
+      const t = mk(), a = t.getContext("2d"); a.drawImage(goo, 0, 0);
+      a.globalCompositeOperation = "destination-out"; a.drawImage(goo, dx, dy);
+      a.globalCompositeOperation = "source-in"; a.fillStyle = fill; a.fillRect(0, 0, S, S);
+      x.save(); x.filter = "blur(" + blur + "px)"; x.drawImage(t, 0, 0); x.restore();
+    };
+    edge(cs * .14, cs * .14, "rgba(255,255,255,.9)", cs * .04);
+    edge(-cs * .12, -cs * .12, hsl(Math.max(L - 30, 8), .7), cs * .04);
+    x.restore();
+  }
+
+  async function renderGel(canvas, text, style, opts) {
+    let method = "none";
+    for (let attempt = 0; attempt < GEL_STEPS.length; attempt++) {
+      paintGel(canvas, text, style, attempt);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text); method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: GEL_STEPS.length - 1, method, error: "Could not verify this design." };
+  }
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
@@ -845,6 +925,7 @@
     const style = getStyle(styleId);
     if (style.kind === "photo") return renderPhoto(canvas, text, style, opts);
     if (style.kind === "art") return renderArt(canvas, text, style, opts);
+    if (style.kind === "gel") return renderGel(canvas, text, style, opts);
     let method = "none";
     for (let attempt = 0; attempt < 3; attempt++) {
       const geo = paint(canvas, text, style, attempt);
@@ -862,8 +943,9 @@
     const style = getStyle(styleId);
     if (style.kind === "photo") return renderPhoto(canvas, text, style, { skipValidation: true });
     if (style.kind === "art") return renderArt(canvas, text, style, { skipValidation: true });
+    if (style.kind === "gel") return renderGel(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES), VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES, GEL_STYLES), VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);

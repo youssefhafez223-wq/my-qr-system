@@ -75,3 +75,10 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Retries (ART_STEPS): dot .42/.5/.6, wash .65/.74/.84. All 8 pass on attempt 0.
 - Gallery now shows group headers: FLOWERS, ART (index.html buildFlowerGallery).
 - Next: wait for user feedback; merge only on "ادمج".
+
+## Neon category (done, Dec 2 2026)
+- 10 neon gel styles in `GEL_STYLES` (kind "gel", group "Neon"): drawn fully in code, no images. Colours: cyan, pink, lime, orange, violet, yellow, aqua, ice, red, mint.
+- Look: bright glossy blobs on dark background (inverted QR). Blob mask = rounded squares, blurred + contrast threshold so neighbours melt together. Finder eyes are crisp rounded rings (not blurred) - blurred eyes made every earlier test fail.
+- Retries (GEL_STEPS): merge less each attempt. All pass on attempt 0.
+- Caveat: light-on-dark code. Modern phones read it; some old scanner apps may not.
+- Tuning knob: more merge = blur/contrast in GEL_STEPS[0]. User also showed a "Gilded Leather" reference with very merged blobs (not done).
