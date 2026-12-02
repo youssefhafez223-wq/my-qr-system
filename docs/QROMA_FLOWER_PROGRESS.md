@@ -102,3 +102,8 @@ everything clipped to the dark-module squares, soft drop shadow).
 - `SCENES` + `FOOD_STYLES` (kind "scene", group "Food") in floral-engine.js: 10 drawn-in-code foods, no images: Chocolate Cake, Tiramisu, Sushi, Donuts, Waffle, Kunafa, Pizza, Cookie, Pancakes, Berry Cheesecake. Dark food pieces on a light surface, object with visible sides, plate. All pass on attempt 0.
 - Old texture burger kept as `TEXTURE_FOOD` (hidden). Burger sprites in public/food/burger/ unused for now.
 - LIMIT: procedural drawing looks like stylised desserts, not photoreal like the user's reference collage. A photoreal version needs per-food photos (see chat).
+
+## Food: real sprites (Dec 2 2026)
+- User wants foods that look like REAL food (like his ChatGPT collage). Sushi now uses real roll sprites cut from his transparent sushi image (public/food/sushi/, 28 files), each dark module = one roll, darkened with `tone` so it scans (filling is bright otherwise), EC level M (fewer, bigger modules).
+- Mechanism: scene config `sprites`, `tone`, `ec` in SCENES; `unit(c,x,y,cs,rnd,r,k,sprites)` draws the sprite. Same can be done for any food: needs a clean sheet of ~12 dark-edged pieces per food (white background), cut like flowers.
+- Other 9 foods are still the drawn-in-code versions (look like stylised desserts).

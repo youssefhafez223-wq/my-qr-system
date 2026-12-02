@@ -1034,12 +1034,12 @@
       side(c, X, Y, W, H) { bands(c, X, Y, W, H, ["#f4e6c6", "#d6aa6c", "#f4e6c6", "#d6aa6c", "#f4e6c6"]); },
       top(c, X, Y, W, H) { c.fillStyle = "#f7ebcf"; c.fillRect(X, Y, W, H); },
       unit(c, x, y, cs, r) { piece(c, x, y, cs, ["#54301a", "#35190b"], .2, 0); dotsOn(c, x, y, cs, cs, 5, r, ["#6b4023", "#2a1409"], cs * .03, cs * .07, .8); } },
-    sushi: { name: "Sushi", swatch: "linear-gradient(#fbfaf3 0 50%,#151f1a 50%)", thick: 2.6, plate: false, rad: 1,
+    sushi: { name: "Sushi", swatch: "linear-gradient(#fbfaf3 0 50%,#151f1a 50%)", thick: 2.6, plate: false, rad: 1, sprites: "/food/sushi/", tone: "brightness(.5) contrast(1.15) saturate(1.15)", ec: "M",
       side(c, X, Y, W, H, rnd) { c.fillStyle = "#b98a55"; c.fillRect(X, Y, W, H); woodGrain(c, X, Y, W, H, rnd, "rgba(90,55,25,.35)"); },
       top(c, X, Y, W, H, rnd, cs) { c.fillStyle = "#fbfaf4"; c.fillRect(X, Y, W, H); c.strokeStyle = "rgba(120,110,90,.22)"; c.lineWidth = Math.max(1, cs * .025);
         const gw = cs * .34, gh = cs * .17, cnt = Math.floor(W * H / (gw * gh) * .55);
         for (let i = 0; i < cnt; i++) { c.save(); c.translate(X + rnd() * W, Y + rnd() * H); c.rotate(rnd() * 3.14); c.fillStyle = rnd() > .5 ? "#ffffff" : "#f6f3e8"; c.beginPath(); c.ellipse(0, 0, gw / 2, gh / 2, 0, 0, 7); c.fill(); c.stroke(); c.restore(); } },
-      unit(c, x, y, cs) { piece(c, x, y, cs, ["#1d2b23", "#0c130f"], .22, .12); } },
+      unit(c, x, y, cs, r, rr, kk, sp) { if (sp && sp.length) { const im = sp[Math.floor(r() * sp.length)], k = 1.12, h = cs * k * im.height / im.width; c.drawImage(im, x + cs / 2 - cs * k / 2, y + cs / 2 - h / 2, cs * k, h); } else piece(c, x, y, cs, ["#1d2b23", "#0c130f"], .22, .12); } },
     donuts: { name: "Donuts", swatch: "radial-gradient(circle at 35% 40%,#f6a9c1 0 22%,#3a1a0c 24% 50%,#f6a9c1 52%)", thick: 3, plate: false, rad: .5, cell: true,
       side(c, X, Y, W, H) { bands(c, X, Y, W, H, ["#d9b98a", "#c9a574"]); },
       top(c, X, Y, W, H) { c.fillStyle = "#ecd7b2"; c.fillRect(X, Y, W, H); },
@@ -1086,9 +1086,9 @@
   const FOOD_STYLES = Object.entries(SCENES).map(([id, sc]) => ({ kind: "scene", group: "Food", id: "food-" + id, scene: id, name: sc.name, swatch: sc.swatch }));
   const SCENE_STEPS = [{ dark: 0, wash: 0 }, { dark: .2, wash: .35 }, { dark: .38, wash: .6 }];
 
-  function paintScene(canvas, text, style, attempt) {
+  function paintScene(canvas, text, style, attempt, sprites) {
     const sc = SCENES[style.scene], st = SCENE_STEPS[Math.min(attempt, SCENE_STEPS.length - 1)];
-    const q = qrcode(0, "Q"); q.addData(text); q.make();
+    const q = qrcode(0, sc.ec || "Q"); q.addData(text); q.make();
     const n = q.getModuleCount(), qz = 2, S = canvas.width, rimC = sc.rim || 0;
     const T = S * .72, cs = T / (n + 2 * qz + 2 * rimC), thick = cs * sc.thick, rad = cs * (sc.rad || 1);
     const x0 = (S - T) / 2, y0 = (S - T - thick) / 2, rnd = sceneRng(n * 131 + text.length * 7 + 1);
@@ -1113,16 +1113,25 @@
       const dark = q.isDark(r, k), px = ox + k * cs, py = oy + r * cs;
       if (!dark) { if (sc.cell) sc.cell(c, px, py, cs, rnd); continue; }
       c.save(); c.shadowColor = "rgba(30,10,0,.35)"; c.shadowBlur = cs * .18; c.shadowOffsetY = cs * .07;
-      sc.unit(c, px, py, cs, rnd, r, k); c.restore();
-      if (st.dark) { c.fillStyle = "rgba(0,0,0," + st.dark + ")"; c.beginPath(); c.roundRect(px, py, cs, cs, cs * .3); c.fill(); }
+      sc.unit(c, px, py, cs, rnd, r, k, sprites); c.restore();
+      if (st.dark && !sc.sprites) { c.fillStyle = "rgba(0,0,0," + st.dark + ")"; c.beginPath(); c.roundRect(px, py, cs, cs, cs * .3); c.fill(); }
     }
     c.restore(); c.restore();
   }
 
+  const sceneSprites = new Map();
+  function loadSceneSprites(sc, id) {
+    if (!sc.sprites) return Promise.resolve([]);
+    if (!sceneSprites.has(id)) sceneSprites.set(id, fetch(sc.sprites + "manifest.json").then(r => r.json())
+      .then(m => Promise.all(Array.from({ length: m.flowers }, (_, i) => loadImg(sc.sprites + (i + 1) + ".webp"))))
+      .then(list => !sc.tone ? list : list.map(im => { const t = document.createElement("canvas"); t.width = im.width; t.height = im.height; const g = t.getContext("2d"); g.filter = sc.tone; g.drawImage(im, 0, 0); return t; })));
+    return sceneSprites.get(id);
+  }
   async function renderScene(canvas, text, style, opts) {
-    let method = "none";
+    let method = "none", sprites = [];
+    try { sprites = await loadSceneSprites(SCENES[style.scene], style.scene); } catch (e) { return { success: false, error: "Images failed to load." }; }
     for (let attempt = 0; attempt < SCENE_STEPS.length; attempt++) {
-      paintScene(canvas, text, style, attempt);
+      paintScene(canvas, text, style, attempt, sprites);
       if (opts.skipValidation) return { success: true, attempt, unverified: true };
       const v = await verify(canvas, text); method = v.method;
       if (v.ok) return { success: true, attempt, method, decoded: text };
