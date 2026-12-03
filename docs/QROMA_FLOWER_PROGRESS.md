@@ -107,3 +107,9 @@ everything clipped to the dark-module squares, soft drop shadow).
 - User wants foods that look like REAL food (like his ChatGPT collage). Sushi now uses real roll sprites cut from his transparent sushi image (public/food/sushi/, 28 files), each dark module = one roll, darkened with `tone` so it scans (filling is bright otherwise), EC level M (fewer, bigger modules).
 - Mechanism: scene config `sprites`, `tone`, `ec` in SCENES; `unit(c,x,y,cs,rnd,r,k,sprites)` draws the sprite. Same can be done for any food: needs a clean sheet of ~12 dark-edged pieces per food (white background), cut like flowers.
 - Other 9 foods are still the drawn-in-code versions (look like stylised desserts).
+
+## Food with real sprites (Dec 3 2026)
+- User sent 10 ChatGPT sheets (brownies, cookies, donuts, waffle, kunafa, cake, sushi, shawarma, pizza, burger). Cut into public/food/p-<id>/ (pieces `N.webp`, heroes `hN.webp`, manifest {pieces,heroes}). Grid sheets (brownies, cookie, donuts, cake, sushi) cut by fixed grid; others by connected components.
+- Food gallery = FOOD_ORDER (10 real-sprite styles). Each dark module = a sprite cover-filled over a dark base; hero sprites on the 3 finder centres. Tone per food in SPRITE_FOODS (brightness). EC M. All pass scan on attempt 0 (donuts needed attempt 2).
+- Drawn-in-code scenes (tiramisu, pancakes, cheesecake) kept but not listed.
+- Known: pieces are darkened so they scan, so they look like dark food close-ups more than the bright reference.

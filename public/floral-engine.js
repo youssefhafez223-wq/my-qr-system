@@ -1083,7 +1083,23 @@
       unit(c, x, y, cs) { piece(c, x, y, cs, ["#9c1424", "#5e0a14"], .3, .45); } },
   };
 
-  const FOOD_STYLES = Object.entries(SCENES).map(([id, sc]) => ({ kind: "scene", group: "Food", id: "food-" + id, scene: id, name: sc.name, swatch: sc.swatch }));
+  // new scenes whose pieces come from real photo sprites (public/food/p-<id>/)
+  SCENES.brownies = { name: "Brownies", swatch: "linear-gradient(#fbf1dc 0 45%,#4a2412 45%)", thick: 3.6, rad: .8,
+    side(c, X, Y, W, H) { bands(c, X, Y, W, H, ["#4a2412", "#3a1a0c", "#4a2412", "#3a1a0c"]); },
+    top(c, X, Y, W, H) { c.fillStyle = lin(c, X, Y, X + W, Y + H, [[0, "#fffaf0"], [1, "#f6e8cf"]]); c.fillRect(X, Y, W, H); },
+    unit(c, x, y, cs) { piece(c, x, y, cs, ["#4a2412", "#25100a"], .3, .3); } };
+  SCENES.shawarma = { name: "Shawarma", swatch: "linear-gradient(#f4e6cf 0 50%,#6a3b1c 50%)", thick: 1.8, rad: .8,
+    side(c, X, Y, W, H, rnd) { c.fillStyle = "#d9b27a"; c.fillRect(X, Y, W, H); dotsOn(c, X, Y, W, H, 160, rnd, ["#b98a52", "#e8c995", "#8a5a2a"], H * .03, H * .09, .55); },
+    top(c, X, Y, W, H, rnd, cs) { c.fillStyle = "#f4e6cc"; c.fillRect(X, Y, W, H); dotsOn(c, X, Y, W, H, 900, rnd, ["#ead7b4", "#fbf2de", "#e1c898"], cs * .05, cs * .18, .5); },
+    unit(c, x, y, cs) { piece(c, x, y, cs, ["#6a3b1c", "#33180a"], .3, .2); } };
+  SCENES.burger = { name: "Burger", swatch: "linear-gradient(#f6d27a 0 45%,#5a2a14 45%)", thick: 3.2, rad: 1.2,
+    side(c, X, Y, W, H) { bands(c, X, Y, W, H, ["#d89a4a", "#6a3417", "#5ea03a", "#f2b630", "#6a3417", "#d89a4a"]); },
+    top(c, X, Y, W, H, rnd, cs) { c.fillStyle = "#fbe7b0"; c.fillRect(X, Y, W, H); dotsOn(c, X, Y, W, H, 500, rnd, ["#f6d98a", "#fff3cf", "#efc96a"], cs * .05, cs * .2, .4); },
+    unit(c, x, y, cs) { piece(c, x, y, cs, ["#6a3417", "#33180a"], .3, .2); } };
+  const SPRITE_FOODS = { brownies: [".69", 1.1], cookie: [".76", 1.1], donuts: [".6", 1.1], waffle: [".5", 1.1], kunafa: [".62", 1.1], cake: [".7", 1.1], sushi: [".5", 1.1], shawarma: [".66", 1.1], pizza: [".5", 1.1], burger: [".5", 1.1] };
+  Object.entries(SPRITE_FOODS).forEach(([id, [b, k]]) => { const sc = SCENES[id]; sc.sprites = "/food/p-" + id + "/"; sc.tone = "brightness(" + b + ") contrast(1.12) saturate(1.1)"; sc.ec = "M"; sc.fit = 1.05; delete sc.plate; });
+  const FOOD_ORDER = ["burger", "pizza", "shawarma", "sushi", "cake", "kunafa", "waffle", "donuts", "cookie", "brownies"];
+  const FOOD_STYLES = FOOD_ORDER.map(id => { const sc = SCENES[id]; return { kind: "scene", group: "Food", id: "food-" + id, scene: id, name: sc.name, swatch: sc.swatch }; });
   const SCENE_STEPS = [{ dark: 0, wash: 0 }, { dark: .2, wash: .35 }, { dark: .38, wash: .6 }];
 
   function paintScene(canvas, text, style, attempt, sprites) {
@@ -1113,22 +1129,35 @@
       const dark = q.isDark(r, k), px = ox + k * cs, py = oy + r * cs;
       if (!dark) { if (sc.cell) sc.cell(c, px, py, cs, rnd); continue; }
       c.save(); c.shadowColor = "rgba(30,10,0,.35)"; c.shadowBlur = cs * .18; c.shadowOffsetY = cs * .07;
-      sc.unit(c, px, py, cs, rnd, r, k, sprites); c.restore();
+      if (sprites.pieces.length) {
+        const im = sprites.pieces[Math.floor(rnd() * sprites.pieces.length)], ov = cs * .03, f = cs + 2 * ov, k2 = Math.max(f / im.width, f / im.height) * (sc.fit || 1.05), w = im.width * k2, h = im.height * k2;
+        c.beginPath(); c.roundRect(px - ov, py - ov, f, f, cs * .26); c.fillStyle = sc.base || "#2a140a"; c.fill();
+        c.save(); c.clip(); c.drawImage(im, px + cs / 2 - w / 2, py + cs / 2 - h / 2, w, h); c.restore();
+      }
+      else sc.unit(c, px, py, cs, rnd, r, k, sprites);
+      c.restore();
       if (st.dark && !sc.sprites) { c.fillStyle = "rgba(0,0,0," + st.dark + ")"; c.beginPath(); c.roundRect(px, py, cs, cs, cs * .3); c.fill(); }
+    }
+    if (sprites.heroes.length && attempt < 2) for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const im = sprites.heroes[Math.floor(rnd() * sprites.heroes.length)], f = 3.1 * cs, sc2 = Math.min(f / im.width, f / im.height), w = im.width * sc2, h = im.height * sc2;
+      c.save(); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = cs * .2; c.drawImage(im, ox + (fk + 3.5) * cs - w / 2, oy + (fr + 3.5) * cs - h / 2, w, h); c.restore();
     }
     c.restore(); c.restore();
   }
 
   const sceneSprites = new Map();
+  function toned(im, f) { const t = document.createElement("canvas"); t.width = im.width; t.height = im.height; const g = t.getContext("2d"); g.filter = f; g.drawImage(im, 0, 0); return t; }
   function loadSceneSprites(sc, id) {
-    if (!sc.sprites) return Promise.resolve([]);
-    if (!sceneSprites.has(id)) sceneSprites.set(id, fetch(sc.sprites + "manifest.json").then(r => r.json())
-      .then(m => Promise.all(Array.from({ length: m.flowers }, (_, i) => loadImg(sc.sprites + (i + 1) + ".webp"))))
-      .then(list => !sc.tone ? list : list.map(im => { const t = document.createElement("canvas"); t.width = im.width; t.height = im.height; const g = t.getContext("2d"); g.filter = sc.tone; g.drawImage(im, 0, 0); return t; })));
+    if (!sc.sprites) return Promise.resolve({ pieces: [], heroes: [] });
+    if (!sceneSprites.has(id)) sceneSprites.set(id, fetch(sc.sprites + "manifest.json").then(r => r.json()).then(async m => {
+      const get = (pre, n) => Promise.all(Array.from({ length: n }, (_, i) => loadImg(sc.sprites + pre + (i + 1) + ".webp")));
+      const [pc, hr] = await Promise.all([get("", m.pieces), get("h", m.heroes)]);
+      return { pieces: pc.map(im => toned(im, sc.tone)), heroes: hr.map(im => toned(im, sc.tone.replace(/brightness\(([\d.]+)\)/, (_, v) => "brightness(" + (+v * .9).toFixed(2) + ")"))) };
+    }));
     return sceneSprites.get(id);
   }
   async function renderScene(canvas, text, style, opts) {
-    let method = "none", sprites = [];
+    let method = "none", sprites = { pieces: [], heroes: [] };
     try { sprites = await loadSceneSprites(SCENES[style.scene], style.scene); } catch (e) { return { success: false, error: "Images failed to load." }; }
     for (let attempt = 0; attempt < SCENE_STEPS.length; attempt++) {
       paintScene(canvas, text, style, attempt, sprites);
