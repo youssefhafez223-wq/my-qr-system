@@ -1195,7 +1195,60 @@
     return { success: false, attempt: SCENE_STEPS.length - 1, method, error: "Could not verify this design." };
   }
 
-  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || FOOD_STYLES.find(s => s.id === id) || TEXTURE_FOOD.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
+  /* Dish mode: a photo of the whole dish is the canvas; the code is sauce / toppings laid on top of it. */
+  const DISHES = { pizza: { name: "Pizza", base: "/food/dish/pizza.webp", sprites: "/food/p-pizza/", area: [.105, .105, .79], hero: "/food/dish/pepperoni.webp", sauce: ["#6b1a0f", "#8a2614", "#4d1209"], wash: .12, swatch: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" } };
+  const dishCache = new Map();
+  function loadDish(id) {
+    if (!dishCache.has(id)) { const d = DISHES[id]; dishCache.set(id, Promise.all([loadImg(d.base), loadImg(d.hero), loadSceneSprites({ sprites: d.sprites, tone: "brightness(.8) contrast(1.1) saturate(1.1)" }, "dish-" + id)])); }
+    return dishCache.get(id);
+  }
+  function paintDish(canvas, text, style, attempt, im, sprites, hero) {
+    const d = DISHES[style.dish], q = qrcode(0, "Q"); q.addData(text); q.make();
+    const n = q.getModuleCount(), S = canvas.width, [ax, ay, aw] = d.area, T = S * aw, cs = T / n, ox = S * ax, oy = S * ay, rnd = sceneRng(n * 131 + text.length * 7 + 1);
+    const c = canvas.getContext("2d"); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, S, S); c.drawImage(im, 0, 0, S, S);
+    const wash = d.wash + [0, .18, .35][Math.min(attempt, 2)];
+    if (attempt) { c.save(); c.filter = "blur(" + (cs * 1.5).toFixed(0) + "px)"; c.fillStyle = "rgba(255,248,230," + wash + ")"; c.fillRect(ox - cs * .5, oy - cs * .5, T + cs, T + cs); c.restore(); }
+    // sauce mask: merged rounded blobs
+    const m = document.createElement("canvas"); m.width = m.height = S; const g = m.getContext("2d");
+    g.fillStyle = "#000"; g.filter = "blur(" + (cs * .28).toFixed(1) + "px)";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) { g.beginPath(); g.roundRect(ox + k * cs + cs * .02, oy + r * cs + cs * .02, cs * .96, cs * .96, cs * .3); g.fill(); }
+    g.filter = "none";
+    const id = g.getImageData(0, 0, S, S), px = id.data; for (let i = 3; i < px.length; i += 4) px[i] = px[i] > 110 ? 255 : 0; g.putImageData(id, 0, 0);
+    // sauce texture
+    const t = document.createElement("canvas"); t.width = t.height = S; const h = t.getContext("2d");
+    h.fillStyle = d.sauce[0]; h.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9000; i++) { h.fillStyle = d.sauce[1 + (i & 1)]; h.globalAlpha = .5; h.beginPath(); h.arc(ox + rnd() * T, oy + rnd() * T, cs * (.06 + rnd() * .16), 0, 7); h.fill(); }
+    h.globalAlpha = 1; h.globalCompositeOperation = "destination-in"; h.drawImage(m, 0, 0);
+    c.save(); c.shadowColor = "rgba(40,10,0,.5)"; c.shadowBlur = cs * .25; c.shadowOffsetY = cs * .1; c.drawImage(t, 0, 0); c.restore();
+    // glossy highlight on the upper-left edges
+    const hl = document.createElement("canvas"); hl.width = hl.height = S; const hg = hl.getContext("2d");
+    hg.drawImage(t, 0, 0); hg.globalCompositeOperation = "destination-out"; hg.drawImage(t, cs * .1, cs * .1); hg.globalCompositeOperation = "source-in"; hg.fillStyle = "rgba(255,190,150,.55)"; hg.fillRect(0, 0, S, S);
+    c.drawImage(hl, 0, 0);
+    // toppings on a few dark modules
+    const dark = [0, 1, 2, 3, 4, 5];
+    for (let r = 2; r < n - 2; r++) for (let k = 2; k < n - 2; k++) {
+      if (!q.isDark(r, k) || ((r < 8 && k < 8) || (r < 8 && k > n - 9) || (r > n - 9 && k < 8)) || rnd() > .1) continue;
+      const p = sprites.pieces[dark[Math.floor(rnd() * dark.length)]], f = cs * 1.7, kk = Math.min(f / p.width, f / p.height);
+      c.save(); c.shadowColor = "rgba(30,10,0,.45)"; c.shadowBlur = cs * .15; c.shadowOffsetY = cs * .05; c.drawImage(p, ox + (k + .5) * cs - p.width * kk / 2, oy + (r + .5) * cs - p.height * kk / 2, p.width * kk, p.height * kk); c.restore();
+    }
+    for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) { const f = 3.1 * cs; c.save(); c.shadowColor = "rgba(30,10,0,.5)"; c.shadowBlur = cs * .2; c.shadowOffsetY = cs * .06; c.drawImage(hero, ox + (fk + 2) * cs - cs * .05, oy + (fr + 2) * cs - cs * .05, f, f); c.restore(); }
+    c.restore();
+  }
+  async function renderDish(canvas, text, style, opts) {
+    let im, hero, sprites; try { [im, hero, sprites] = await loadDish(style.dish); } catch (e) { return { success: false, error: "Images failed to load." }; }
+    let method = "none";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      paintDish(canvas, text, style, attempt, im, sprites, hero);
+      if (opts.skipValidation) return { success: true, attempt, unverified: true };
+      const v = await verify(canvas, text); method = v.method;
+      if (v.ok) return { success: true, attempt, method, decoded: text };
+    }
+    return { success: false, attempt: 2, method, error: "Could not verify this design." };
+  }
+  const DISH_STYLES = Object.entries(DISHES).map(([id, d]) => ({ kind: "dish", group: "Food", id: "dish-" + id, dish: id, name: d.name, swatch: d.swatch }));
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || FOOD_STYLES.find(s => s.id === id) || DISH_STYLES.find(s => s.id === id) || TEXTURE_FOOD.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
@@ -1206,6 +1259,7 @@
     if (style.kind === "gel") return renderGel(canvas, text, style, opts);
     if (style.kind === "food") return renderFood(canvas, text, style, opts);
     if (style.kind === "scene") return renderScene(canvas, text, style, opts);
+    if (style.kind === "dish") return renderDish(canvas, text, style, opts);
     let method = "none";
     for (let attempt = 0; attempt < 3; attempt++) {
       const geo = paint(canvas, text, style, attempt);
@@ -1226,6 +1280,7 @@
     if (style.kind === "gel") return renderGel(canvas, text, style, { skipValidation: true });
     if (style.kind === "food") return renderFood(canvas, text, style, { skipValidation: true });
     if (style.kind === "scene") return renderScene(canvas, text, style, { skipValidation: true });
+    if (style.kind === "dish") return renderDish(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
