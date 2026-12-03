@@ -1098,12 +1098,39 @@
     unit(c, x, y, cs) { piece(c, x, y, cs, ["#6a3417", "#33180a"], .3, .2); } };
   const SPRITE_FOODS = { brownies: [".69", 1.1], cookie: [".76", 1.1], donuts: [".6", 1.1], waffle: [".5", 1.1], kunafa: [".62", 1.1], cake: [".7", 1.1], sushi: [".5", 1.1], shawarma: [".66", 1.1], pizza: [".5", 1.1], burger: [".5", 1.1] };
   Object.entries(SPRITE_FOODS).forEach(([id, [b, k]]) => { const sc = SCENES[id]; sc.sprites = "/food/p-" + id + "/"; sc.tone = "brightness(" + b + ") contrast(1.12) saturate(1.1)"; sc.ec = "M"; sc.fit = 1.05; delete sc.plate; });
+  SCENES.sushi.object = true; SCENES.sushi.tone = "brightness(.8) contrast(1.1) saturate(1.05)"; SCENES.sushi.ow = 1.0; SCENES.sushi.oh = 1.0;
   const FOOD_ORDER = ["burger", "pizza", "shawarma", "sushi", "cake", "kunafa", "waffle", "donuts", "cookie", "brownies"];
   const FOOD_STYLES = FOOD_ORDER.map(id => { const sc = SCENES[id]; return { kind: "scene", group: "Food", id: "food-" + id, scene: id, name: sc.name, swatch: sc.swatch }; });
   const SCENE_STEPS = [{ dark: 0, wash: 0 }, { dark: .2, wash: .35 }, { dark: .38, wash: .6 }];
 
+  /* Object mode: every dark module is a whole food item with its natural outline, set on a light surface. */
+  function paintObjects(canvas, text, style, attempt, sprites) {
+    const sc = SCENES[style.scene], q = qrcode(0, sc.ec || "M"); q.addData(text); q.make();
+    const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S * .97 / (n + 2 * qz), ox = (S - cs * n) / 2, oy = ox, rnd = sceneRng(n * 131 + text.length * 7 + 1);
+    const c = canvas.getContext("2d"), ow = sc.ow || 1.12, oh = sc.oh || 1.04, base = [0, .8, 1][Math.min(attempt, 2)];
+    const lum = im => { const t = document.createElement("canvas"); t.width = t.height = 8; const g = t.getContext("2d"); g.drawImage(im, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let a = 0, w = 0; for (let i = 0; i < 256; i += 4) { a += d[i + 3] * (.3 * d[i] + .6 * d[i + 1] + .1 * d[i + 2]); w += d[i + 3]; } return a / (w || 1); };
+    const order = sprites.pieces.map((im, i) => [lum(im), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]), pool = order.slice(0, Math.max(4, Math.ceil(order.length * (sc.keep || .7))));
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, S, S);
+    const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (!q.isDark(r, k)) continue;
+      const px = ox + k * cs, py = oy + r * cs, cx = px + cs / 2, cy = py + cs / 2;
+      if (base) { c.fillStyle = "rgba(25,12,5," + base + ")"; c.beginPath(); c.roundRect(cx - cs * .5, cy - cs * .5, cs, cs, cs * .3); c.fill(); }
+      const im = sprites.pieces[pool[Math.floor(rnd() * pool.length)]];
+      c.save(); c.shadowColor = "rgba(30,15,5,.4)"; c.shadowBlur = cs * .14; c.shadowOffsetY = cs * .05;
+      c.drawImage(im, cx - cs * ow / 2, cy - cs * oh / 2, cs * ow, cs * oh); c.restore();
+    }
+    if (sprites.heroes.length) for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+      const im = sprites.heroes[Math.floor(rnd() * sprites.heroes.length)], f = 3.2 * cs, k2 = Math.min(f / im.width, f / im.height), w = im.width * k2, h = im.height * k2;
+      c.save(); c.shadowColor = "rgba(30,15,5,.45)"; c.shadowBlur = cs * .2; c.shadowOffsetY = cs * .06; c.drawImage(im, ox + (fk + 3.5) * cs - w / 2, oy + (fr + 3.5) * cs - h / 2, w, h); c.restore();
+    }
+    c.restore();
+  }
+
   function paintScene(canvas, text, style, attempt, sprites) {
     const sc = SCENES[style.scene], st = SCENE_STEPS[Math.min(attempt, SCENE_STEPS.length - 1)];
+    if (sc.object) return paintObjects(canvas, text, style, attempt, sprites);
     const q = qrcode(0, sc.ec || "Q"); q.addData(text); q.make();
     const n = q.getModuleCount(), qz = 2, S = canvas.width, rimC = sc.rim || 0;
     const T = S * .72, cs = T / (n + 2 * qz + 2 * rimC), thick = cs * sc.thick, rad = cs * (sc.rad || 1);
@@ -1152,12 +1179,12 @@
     if (!sceneSprites.has(id)) sceneSprites.set(id, fetch(sc.sprites + "manifest.json").then(r => r.json()).then(async m => {
       const get = (pre, n) => Promise.all(Array.from({ length: n }, (_, i) => loadImg(sc.sprites + pre + (i + 1) + ".webp")));
       const [pc, hr] = await Promise.all([get("", m.pieces), get("h", m.heroes)]);
-      return { pieces: pc.map(im => toned(im, sc.tone)), heroes: hr.map(im => toned(im, sc.tone.replace(/brightness\(([\d.]+)\)/, (_, v) => "brightness(" + (+v * .9).toFixed(2) + ")"))) };
+      return { sil: pc.map(im => toned(im, "brightness(0)")), pieces: pc.map(im => toned(im, sc.tone)), heroes: hr.map(im => toned(im, sc.tone.replace(/brightness\(([\d.]+)\)/, (_, v) => "brightness(" + (+v * .9).toFixed(2) + ")"))) };
     }));
     return sceneSprites.get(id);
   }
   async function renderScene(canvas, text, style, opts) {
-    let method = "none", sprites = { pieces: [], heroes: [] };
+    let method = "none", sprites = { pieces: [], heroes: [], sil: [] };
     try { sprites = await loadSceneSprites(SCENES[style.scene], style.scene); } catch (e) { return { success: false, error: "Images failed to load." }; }
     for (let attempt = 0; attempt < SCENE_STEPS.length; attempt++) {
       paintScene(canvas, text, style, attempt, sprites);
