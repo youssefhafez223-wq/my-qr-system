@@ -113,3 +113,10 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Food gallery = FOOD_ORDER (10 real-sprite styles). Each dark module = a sprite cover-filled over a dark base; hero sprites on the 3 finder centres. Tone per food in SPRITE_FOODS (brightness). EC M. All pass scan on attempt 0 (donuts needed attempt 2).
 - Drawn-in-code scenes (tiramisu, pancakes, cheesecake) kept but not listed.
 - Known: pieces are darkened so they scan, so they look like dark food close-ups more than the bright reference.
+
+## Food – dish mode (whole dish photo + ink made of the dish's own ingredient)
+- The user's base photos live in public/food/dish/<id>.webp (burger, pizza, shawarma, sushi, cake, kunafa, waffle, donuts, cookie; brownies photo is dark so brownies stays as the old scene style).
+- `paintDish` draws the photo, then the QR modules as merged rounded blobs filled with a per-dish ink (tomato sauce, chocolate, nori, pistachio, ...). Eyes get a hero image (salmon rose, donut, cookie, burger, pepperoni).
+- Tuning knobs per dish: area [x,y,w], ink colours, wash (lightens the photo under the code), heroSize.
+- Donuts: hero removed (bright donut hole broke the eye). Sushi: area shrunk to keep a light quiet zone inside the nori border.
+- Old scene styles for the other foods are hidden. Sushi Rolls (object mode) and Brownies (scene) remain.
