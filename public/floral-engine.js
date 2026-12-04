@@ -1098,7 +1098,7 @@
     unit(c, x, y, cs) { piece(c, x, y, cs, ["#6a3417", "#33180a"], .3, .2); } };
   const SPRITE_FOODS = { brownies: [".69", 1.1], cookie: [".76", 1.1], donuts: [".6", 1.1], waffle: [".5", 1.1], kunafa: [".62", 1.1], cake: [".7", 1.1], sushi: [".5", 1.1], shawarma: [".66", 1.1], pizza: [".5", 1.1], burger: [".5", 1.1] };
   Object.entries(SPRITE_FOODS).forEach(([id, [b, k]]) => { const sc = SCENES[id]; sc.sprites = "/food/p-" + id + "/"; sc.tone = "brightness(" + b + ") contrast(1.12) saturate(1.1)"; sc.ec = "M"; sc.fit = 1.05; delete sc.plate; });
-  SCENES.sushi.object = true; SCENES.sushi.tone = "brightness(.8) contrast(1.1) saturate(1.05)"; SCENES.sushi.ow = 1.0; SCENES.sushi.oh = 1.0;
+  SCENES.sushi.object = true; SCENES.sushi.tone = "brightness(.64) contrast(1.15) saturate(1.2)"; SCENES.sushi.ow = 1.08; SCENES.sushi.oh = 1.0; SCENES.sushi.qz = 2; SCENES.sushi.baseSteps = [1, 1, 1]; SCENES.sushi.rollScale = [.88, .8, .72]; SCENES.sushi.heroSize = 2.5; SCENES.sushi.darkIdx = [12, 13, 14, 15, 16, 17, 18, 19, 0, 1, 2, 3, 12, 13, 14, 15, 16, 17, 18, 19];
   const FOOD_ORDER = ["burger", "pizza", "shawarma", "sushi", "cake", "kunafa", "waffle", "donuts", "cookie", "brownies"];
   const FOOD_STYLES = FOOD_ORDER.map(id => { const sc = SCENES[id]; return { kind: "scene", group: "Food", id: "food-" + id, scene: id, name: id === "sushi" ? "Sushi Rolls" : sc.name, swatch: sc.swatch }; });
   const SCENE_STEPS = [{ dark: 0, wash: 0 }, { dark: .2, wash: .35 }, { dark: .38, wash: .6 }];
@@ -1106,23 +1106,27 @@
   /* Object mode: every dark module is a whole food item with its natural outline, set on a light surface. */
   function paintObjects(canvas, text, style, attempt, sprites) {
     const sc = SCENES[style.scene], q = qrcode(0, sc.ec || "M"); q.addData(text); q.make();
-    const n = q.getModuleCount(), qz = 2, S = canvas.width, cs = S * .97 / (n + 2 * qz), ox = (S - cs * n) / 2, oy = ox, rnd = sceneRng(n * 131 + text.length * 7 + 1);
-    const c = canvas.getContext("2d"), ow = sc.ow || 1.12, oh = sc.oh || 1.04, base = [0, .8, 1][Math.min(attempt, 2)];
+    const n = q.getModuleCount(), qz = sc.qz || 2, S = canvas.width, cs = S * .985 / (n + 2 * qz), ox = (S - cs * n) / 2, oy = ox, rnd = sceneRng(n * 131 + text.length * 7 + 1);
+    const c = canvas.getContext("2d"), ow = sc.ow || 1.12, oh = sc.oh || 1.04, base = sc.baseSteps ? sc.baseSteps[Math.min(attempt, 2)] : [0, .8, 1][Math.min(attempt, 2)];
     const lum = im => { const t = document.createElement("canvas"); t.width = t.height = 8; const g = t.getContext("2d"); g.drawImage(im, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let a = 0, w = 0; for (let i = 0; i < 256; i += 4) { a += d[i + 3] * (.3 * d[i] + .6 * d[i + 1] + .1 * d[i + 2]); w += d[i + 3]; } return a / (w || 1); };
     const order = sprites.pieces.map((im, i) => [lum(im), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]), pool = order.slice(0, Math.max(4, Math.ceil(order.length * (sc.keep || .7))));
+    const dark = sc.darkIdx || pool, light = sc.lightIdx;
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = "#fff"; c.fillRect(0, 0, S, S);
-    const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    const eyeOf = (r, k) => { for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) if (r >= fr && r < fr + 7 && k >= fk && k < fk + 7) return [r - fr, k - fk]; return null; };
+    const put = (im, cx, cy, w, h, shadow) => { c.save(); c.shadowColor = "rgba(30,15,5,.4)"; c.shadowBlur = cs * .14; c.shadowOffsetY = cs * .05; c.drawImage(im, cx - w / 2, cy - h / 2, w, h); c.restore(); };
     for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
-      if (!q.isDark(r, k)) continue;
-      const px = ox + k * cs, py = oy + r * cs, cx = px + cs / 2, cy = py + cs / 2;
-      if (base) { c.fillStyle = "rgba(25,12,5," + base + ")"; c.beginPath(); c.roundRect(cx - cs * .5, cy - cs * .5, cs, cs, cs * .3); c.fill(); }
-      const im = sprites.pieces[pool[Math.floor(rnd() * pool.length)]];
-      c.save(); c.shadowColor = "rgba(30,15,5,.4)"; c.shadowBlur = cs * .14; c.shadowOffsetY = cs * .05;
-      c.drawImage(im, cx - cs * ow / 2, cy - cs * oh / 2, cs * ow, cs * oh); c.restore();
+      const px = ox + k * cs, py = oy + r * cs, cx = px + cs / 2, cy = py + cs / 2, e = eyeOf(r, k), isD = q.isDark(r, k);
+      if (!isD) {
+        // ring 2 of each eye is a light ring: salmon-on-rice rolls drawn smaller so the quiet margin stays white
+        if (e && light && attempt < 2 && (Math.min(e[0], e[1], 6 - e[0], 6 - e[1]) === 1) && (attempt === 0 || (e[0] + e[1]) % 2 === 0)) put(sprites.pieces[light[Math.floor(rnd() * light.length)]], cx, cy, cs * .84, cs * .74);
+        continue;
+      }
+      if (base) { c.fillStyle = "rgba(14,12,8," + base + ")"; c.beginPath(); c.roundRect(cx - cs * .5 - 1, cy - cs * .5 - 1, cs + 2, cs + 2, cs * .22); c.fill(); }
+      { const rs = sc.rollScale ? sc.rollScale[Math.min(attempt, 2)] : 1; put(sprites.pieces[dark[Math.floor(rnd() * dark.length)]], cx, cy, cs * ow * rs, cs * oh * rs); }
     }
     if (sprites.heroes.length) for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
-      const im = sprites.heroes[Math.floor(rnd() * sprites.heroes.length)], f = 3.2 * cs, k2 = Math.min(f / im.width, f / im.height), w = im.width * k2, h = im.height * k2;
+      const im = sprites.heroes[Math.floor(rnd() * sprites.heroes.length)], f = (sc.heroSize || 3.2) * cs, k2 = Math.min(f / im.width, f / im.height), w = im.width * k2, h = im.height * k2;
       c.save(); c.shadowColor = "rgba(30,15,5,.45)"; c.shadowBlur = cs * .2; c.shadowOffsetY = cs * .06; c.drawImage(im, ox + (fk + 3.5) * cs - w / 2, oy + (fr + 3.5) * cs - h / 2, w, h); c.restore();
     }
     c.restore();
