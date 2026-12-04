@@ -1202,7 +1202,7 @@
   /* Dish mode: a photo of the whole dish is the canvas; the code is made of the dish's own sauce / topping laid on it. */
   const DISHES = {
     burger: { name: "Burger", area: [.32, .31, .36], ink: ["#3a1608", "#5a2410", "#220c04"], hero: ["burger", 2], sw: "linear-gradient(#e8a24a 0 40%,#f7e08a 40% 70%,#5a2a14 70%)" },
-    pizza: { name: "Pizza", area: [.1, .1, .8], ink: ["#6b1a0f", "#8a2614", "#4d1209"], heroImg: "/food/dish/pepperoni.webp", sw: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" },
+    pizza: { name: "Pizza", heroSize: 1.9, area: [.1, .1, .8], ink: ["#6b1a0f", "#8a2614", "#4d1209"], heroImg: "/food/dish/pepperoni.webp", sw: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" },
     shawarma: { name: "Shawarma", area: [.12, .1, .76], ink: ["#4a2a14", "#6a3a1c", "#2e1709"], sw: "linear-gradient(135deg,#f3e6cf 55%,#5a3418)" },
     sushi: { name: "Sushi", area: [.105, .105, .79], ink: ["#0f1a12", "#1c2a1f", "#080e0a"], hero: ["sushi", 1], sw: "linear-gradient(135deg,#fbfaf4 55%,#142018)" },
     cake: { name: "Chocolate Cake", area: [.14, .13, .72], ink: ["#2a1409", "#42200f", "#1d0d05"], sw: "linear-gradient(135deg,#f7ecd2 55%,#3a1c0c)" },
@@ -1236,9 +1236,12 @@
     for (let i = 0; i < 9000; i++) { h.fillStyle = d.ink[1 + (i & 1)]; h.globalAlpha = .5; h.beginPath(); h.arc(ox + rnd() * T, oy + rnd() * T, cs * (.06 + rnd() * .16), 0, 7); h.fill(); }
     h.globalAlpha = 1; h.globalCompositeOperation = "destination-in"; h.drawImage(m, 0, 0);
     c.save(); c.shadowColor = "rgba(30,10,0,.5)"; c.shadowBlur = cs * .25; c.shadowOffsetY = cs * .1; c.drawImage(t, 0, 0); c.restore();
-    const hl = document.createElement("canvas"); hl.width = hl.height = S; const hg = hl.getContext("2d");
-    hg.drawImage(t, 0, 0); hg.globalCompositeOperation = "destination-out"; hg.drawImage(t, cs * .1, cs * .1); hg.globalCompositeOperation = "source-in"; hg.fillStyle = "rgba(255,225,200,.45)"; hg.fillRect(0, 0, S, S);
-    c.drawImage(hl, 0, 0);
+    // thickness: dark rim on the lower-right, soft light on the upper-left, thin glossy line on top
+    const crescent = (src, dx, dy, color, blur) => { const L = document.createElement("canvas"); L.width = L.height = S; const lg = L.getContext("2d"); lg.drawImage(src, 0, 0); lg.globalCompositeOperation = "destination-out"; lg.drawImage(src, dx, dy); lg.globalCompositeOperation = "source-in"; lg.fillStyle = color; lg.fillRect(0, 0, S, S); if (!blur) return L; const B = document.createElement("canvas"); B.width = B.height = S; const bg = B.getContext("2d"); bg.filter = "blur(" + blur + "px)"; bg.drawImage(L, 0, 0); return B; };
+    const clipTo = (L) => { const K = document.createElement("canvas"); K.width = K.height = S; const kg = K.getContext("2d"); kg.drawImage(L, 0, 0); kg.globalCompositeOperation = "destination-in"; kg.drawImage(t, 0, 0); return K; };
+    c.drawImage(clipTo(crescent(t, -cs * .16, -cs * .16, "rgba(0,0,0,.42)", cs * .08)), 0, 0);
+    c.drawImage(clipTo(crescent(t, cs * .14, cs * .14, d.light || "rgba(255,170,130,.38)", cs * .06)), 0, 0);
+    c.drawImage(clipTo(crescent(t, cs * .07, cs * .07, "rgba(255,255,255,.55)", cs * .02)), 0, 0);
     if (tops && d.top) for (let r = 2; r < n - 2; r++) for (let k = 2; k < n - 2; k++) {
       if (!q.isDark(r, k) || ((r < 8 && k < 8) || (r < 8 && k > n - 9) || (r > n - 9 && k < 8)) || rnd() > d.top.p) continue;
       const p = tops.pieces[d.top.idx[Math.floor(rnd() * d.top.idx.length)]], f = cs * d.top.size, kk = Math.min(f / p.width, f / p.height);
