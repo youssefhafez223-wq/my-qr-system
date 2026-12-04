@@ -1237,16 +1237,18 @@
     h.globalAlpha = 1; h.globalCompositeOperation = "destination-in"; h.drawImage(m, 0, 0);
     c.save(); c.shadowColor = "rgba(30,10,0,.5)"; c.shadowBlur = cs * .25; c.shadowOffsetY = cs * .1; c.drawImage(t, 0, 0); c.restore();
     // thickness: dark rim on the lower-right, soft light on the upper-left, thin glossy line on top
-    const crescent = (src, dx, dy, color, blur) => { const L = document.createElement("canvas"); L.width = L.height = S; const lg = L.getContext("2d"); lg.drawImage(src, 0, 0); lg.globalCompositeOperation = "destination-out"; lg.drawImage(src, dx, dy); lg.globalCompositeOperation = "source-in"; lg.fillStyle = color; lg.fillRect(0, 0, S, S); if (!blur) return L; const B = document.createElement("canvas"); B.width = B.height = S; const bg = B.getContext("2d"); bg.filter = "blur(" + blur + "px)"; bg.drawImage(L, 0, 0); return B; };
-    const clipTo = (L) => { const K = document.createElement("canvas"); K.width = K.height = S; const kg = K.getContext("2d"); kg.drawImage(L, 0, 0); kg.globalCompositeOperation = "destination-in"; kg.drawImage(t, 0, 0); return K; };
-    c.drawImage(clipTo(crescent(t, -cs * .16, -cs * .16, "rgba(0,0,0,.42)", cs * .08)), 0, 0);
-    c.drawImage(clipTo(crescent(t, cs * .14, cs * .14, d.light || "rgba(255,170,130,.38)", cs * .06)), 0, 0);
-    c.drawImage(clipTo(crescent(t, cs * .07, cs * .07, "rgba(255,255,255,.55)", cs * .02)), 0, 0);
+    const crescent = (src, dx, dy, color, blur) => { const L = document.createElement("canvas"); L.width = L.height = S; const lg = L.getContext("2d"); lg.drawImage(src, 0, 0); lg.globalCompositeOperation = "destination-out"; lg.drawImage(src, dx, dy); lg.globalCompositeOperation = "source-in"; lg.fillStyle = color; lg.fillRect(0, 0, S, S); if (!blur) return L; const B = document.createElement("canvas"); B.width = B.height = S; const bg = B.getContext("2d"); bg.filter = "blur(" + blur + "px)"; bg.drawImage(L, 0, 0); L.width = L.height = 0; return B; };
+    const clipTo = (L) => { const K = document.createElement("canvas"); K.width = K.height = S; const kg = K.getContext("2d"); kg.drawImage(L, 0, 0); kg.globalCompositeOperation = "destination-in"; kg.drawImage(t, 0, 0); L.width = L.height = 0; return K; };
+    const lay = (L) => { c.drawImage(L, 0, 0); L.width = L.height = 0; };
+    lay(clipTo(crescent(t, -cs * .16, -cs * .16, "rgba(0,0,0,.42)", cs * .08)));
+    lay(clipTo(crescent(t, cs * .14, cs * .14, d.light || "rgba(255,170,130,.38)", cs * .06)));
+    lay(clipTo(crescent(t, cs * .07, cs * .07, "rgba(255,255,255,.55)", cs * .02)));
     if (tops && d.top) for (let r = 2; r < n - 2; r++) for (let k = 2; k < n - 2; k++) {
       if (!q.isDark(r, k) || ((r < 8 && k < 8) || (r < 8 && k > n - 9) || (r > n - 9 && k < 8)) || rnd() > d.top.p) continue;
       const p = tops.pieces[d.top.idx[Math.floor(rnd() * d.top.idx.length)]], f = cs * d.top.size, kk = Math.min(f / p.width, f / p.height);
       c.save(); c.shadowColor = "rgba(30,10,0,.45)"; c.shadowBlur = cs * .15; c.shadowOffsetY = cs * .05; c.drawImage(p, ox + (k + .5) * cs - p.width * kk / 2, oy + (r + .5) * cs - p.height * kk / 2, p.width * kk, p.height * kk); c.restore();
     }
+    m.width = m.height = 0; t.width = t.height = 0;
     if (hero) for (const [fr, fk] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
       const f = (d.heroSize || 2.25) * cs, kk = Math.min(f / hero.width, f / hero.height), w = hero.width * kk, hh = hero.height * kk;
       c.save(); c.filter = "brightness(.8) contrast(1.1)"; c.drawImage(hero, ox + (fk + 3.5) * cs - w / 2, oy + (fr + 3.5) * cs - hh / 2, w, hh); c.restore();
