@@ -1707,7 +1707,7 @@ function downloadQR() {
 
 
 /* QROMA FLORAL DESIGNER — UI glue for public/floral-engine.js (flowers drawn with Canvas, no images). */
-const QR_REDIRECT_ORIGIN = "https://my-qr-system.qroma.workers.dev";
+const QR_REDIRECT_ORIGIN = /^feature-/.test(location.hostname) ? location.origin : "https://my-qr-system.qroma.workers.dev"; // preview builds use their own database, so their codes must point at the preview site
 const QR_DESIGN_STORAGE_KEY = "qroma_qr_designs_v1";
 let designerCode = "";
 let designerFlower = "red-roses";
