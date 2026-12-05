@@ -1202,14 +1202,14 @@
   /* Dish mode: a photo of the whole dish is the canvas; the code is made of the dish's own sauce / topping laid on it. */
   const DISHES = {
     burger: { name: "Burger", area: [.32, .31, .36], ink: ["#3a1608", "#5a2410", "#220c04"], hero: ["burger", 2], sw: "linear-gradient(#e8a24a 0 40%,#f7e08a 40% 70%,#5a2a14 70%)" },
-    pizza: { name: "Pizza", heroSize: 1.9, area: [.1, .1, .8], ink: ["#6b1a0f", "#8a2614", "#4d1209"], heroImg: "/food/dish/pepperoni.webp", sw: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" },
+    pizza: { name: "Pizza", start: 2, heroSize: 1.9, area: [.1, .1, .8], ink: ["#6b1a0f", "#8a2614", "#4d1209"], heroImg: "/food/dish/pepperoni.webp", sw: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" },
     shawarma: { name: "Shawarma", area: [.12, .1, .76], ink: ["#4a2a14", "#6a3a1c", "#2e1709"], sw: "linear-gradient(135deg,#f3e6cf 55%,#5a3418)" },
-    sushi: { name: "Sushi", area: [.105, .105, .79], ink: ["#0f1a12", "#1c2a1f", "#080e0a"], hero: ["sushi", 1], sw: "linear-gradient(135deg,#fbfaf4 55%,#142018)" },
+    sushi: { start: 2, name: "Sushi", area: [.105, .105, .79], ink: ["#0f1a12", "#1c2a1f", "#080e0a"], hero: ["sushi", 1], sw: "linear-gradient(135deg,#fbfaf4 55%,#142018)" },
     cake: { name: "Chocolate Cake", area: [.14, .13, .72], ink: ["#2a1409", "#42200f", "#1d0d05"], sw: "linear-gradient(135deg,#f7ecd2 55%,#3a1c0c)" },
-    kunafa: { name: "Kunafa", wash: .25, area: [.07, .07, .86], ink: ["#1c2a0d", "#2f4514", "#121b08"], sw: "linear-gradient(135deg,#f4a53a 55%,#33471a)" },
-    waffle: { name: "Waffle", wash: .3, area: [.08, .08, .84], ink: ["#2a1206", "#3f1d0c", "#1a0a03"], sw: "linear-gradient(135deg,#f0b24a 55%,#2a1206)" },
+    kunafa: { start: 1, name: "Kunafa", wash: .25, area: [.07, .07, .86], ink: ["#1c2a0d", "#2f4514", "#121b08"], sw: "linear-gradient(135deg,#f4a53a 55%,#33471a)" },
+    waffle: { start: 1, name: "Waffle", wash: .3, area: [.08, .08, .84], ink: ["#2a1206", "#3f1d0c", "#1a0a03"], sw: "linear-gradient(135deg,#f0b24a 55%,#2a1206)" },
     donuts: { name: "Donuts", wash: .55, area: [.09, .09, .82], ink: ["#2a1206", "#3f1d0c", "#1a0a03"], sw: "linear-gradient(135deg,#fbeedd 55%,#3a1a0a)" },
-    cookie: { name: "Cookie", area: [.1, .1, .8], ink: ["#2e1608", "#4a2410", "#1c0d05"], hero: ["cookie", 1], sw: "linear-gradient(135deg,#f0b24a 55%,#2e1608)" }
+    cookie: { start: 1, name: "Cookie", area: [.1, .1, .8], ink: ["#2e1608", "#4a2410", "#1c0d05"], hero: ["cookie", 1], sw: "linear-gradient(135deg,#f0b24a 55%,#2e1608)" }
   };
   Object.entries(DISHES).forEach(([id, d]) => { d.base = "/food/dish/" + id + ".webp"; if (d.hero) d.heroImg = "/food/p-" + d.hero[0] + "/h" + d.hero[1] + ".webp"; });
   const dishCache = new Map();
@@ -1258,7 +1258,9 @@
   async function renderDish(canvas, text, style, opts) {
     let im, hero, tops; try { [im, hero, tops] = await loadDish(style.dish); } catch (e) { return { success: false, error: "Images failed to load." }; }
     let method = "none";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const st = DISHES[style.dish].start || 0;
+    for (let i = 0; i < 3; i++) {
+      const attempt = (st + i) % 3;
       paintDish(canvas, text, style, attempt, im, hero, tops);
       if (opts.skipValidation) return { success: true, attempt, unverified: true };
       const v = await verify(canvas, text); method = v.method;
