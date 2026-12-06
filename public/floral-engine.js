@@ -1276,7 +1276,120 @@
   }
   const DISH_STYLES = ["burger", "pizza", "shawarma", "sushi", "cake", "kunafa", "waffle", "donuts", "cookie"].map(id => ({ kind: "dish", group: "Food", id: "dish-" + id, dish: id, name: DISHES[id].name, swatch: DISHES[id].sw }));
 
-  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || FOOD_STYLES.find(s => s.id === id) || DISH_STYLES.find(s => s.id === id) || TEXTURE_FOOD.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
+
+  /* ---------- Food 2: real dish photo + QR made of the dish's own sauce (pizza, cake) ---------- */
+  const FOODS2 = {
+    pizza: { name: "Pizza", wash: .5, skip: .1, start: 1, base: "/food/pizza.webp", area: [.1, .1, .8], sauce: "/food/sauce-pizza.webp", hero: "/food/hero-pepperoni.webp", heroDark: .85,
+      edge: ["p_olives", "p_mush", "p_pepp", "p_jalap", "p_corn", "p_onion", "p_veg", "p_beef"], edgeSize: .05, bands: [[.045, .082], [.045, .082], [.045, .082], [.045, .082]], sw: "linear-gradient(135deg,#f3d58a 55%,#7a1d0c)" },
+    cake: { name: "Cake", skip: .5, base: "/food/cake.webp", area: [.183, .128, .63], sauce: "/food/sauce-cake.webp", hero: "/food/hero-ball.webp", heroDark: .85,
+      edge: ["c_ball1", "c_balls", "c_shavs"], edgeSize: .04, bands: [[.045, .09], [.06, .105], [.165, .205], [.07, .115]], sw: "linear-gradient(135deg,#f6ecd6 55%,#3a1e12)" }
+  };
+  const food2Cache = new Map();
+  function loadFood2(id) {
+    if (!food2Cache.has(id)) {
+      const d = FOODS2[id];
+      food2Cache.set(id, Promise.all([loadImg(d.base), loadImg(d.sauce), loadImg(d.hero), Promise.all(d.edge.map(n => loadImg("/food/e-" + n + ".webp")))]).then(([base, sauce, hero, edge]) => ({ base, sauce, hero, edge })));
+      food2Cache.get(id).catch(() => food2Cache.delete(id));
+    }
+    return food2Cache.get(id);
+  }
+  function paintFood2(canvas, text, style, attempt, imgs, heroK) {
+    const d = FOODS2[style.food], q = qrcode(0, "H"); q.addData(text); q.make();
+    const n = q.getModuleCount(), S = canvas.width, [ax, ay, aw] = d.area, T = S * aw, cs = T / n, ox = S * ax, oy = S * ay, rnd = foodRng(n * 131 + text.length * 7 + 3);
+    const c = canvas.getContext("2d"); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, S, S); c.drawImage(imgs.base, 0, 0, S, S);
+    const wash = Math.min(.8, (d.wash || 0) + [0, .2, .38][Math.min(attempt, 2)]);
+    if (wash) { c.save(); for (let i = 0; i < 6; i++) { const g2 = cs * (1.4 - i * .28); c.fillStyle = "rgba(255,248,230," + (wash / 6) + ")"; c.fillRect(ox - g2, oy - g2, T + 2 * g2, T + 2 * g2); } c.restore(); }
+    const eyes = [[0, 0], [0, n - 7], [n - 7, 0]];
+    const isEye = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+    // 1) data modules: rounded squares, blurred by a cheap down/up scale, then cut so neighbours merge into sauce
+    const m = document.createElement("canvas"); m.width = m.height = S; const g = m.getContext("2d");
+    g.fillStyle = "#000";
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (!isEye(r, k) && q.isDark(r, k)) { g.beginPath(); g.roundRect(ox + k * cs, oy + r * cs, cs, cs, cs * .22); g.fill(); }
+    const f = Math.max(2, Math.round(cs * .28)), sm = document.createElement("canvas"); sm.width = sm.height = Math.ceil(S / f); const sg = sm.getContext("2d");
+    sg.imageSmoothingQuality = "high"; sg.drawImage(m, 0, 0, sm.width, sm.height); g.clearRect(0, 0, S, S); g.imageSmoothingQuality = "high"; g.drawImage(sm, 0, 0, sm.width * f, sm.height * f); sm.width = 0;
+    const cut = [128, 112, 96][Math.min(attempt, 2)], id = g.getImageData(0, 0, S, S), px = id.data; for (let i = 3; i < px.length; i += 4) px[i] = px[i] > cut ? 255 : 0; g.putImageData(id, 0, 0);
+    // 2) the three finder eyes, sharp: 7x7 frame, light gap, 3x3 centre
+    g.fillStyle = "#000";
+    for (const [a, b] of eyes) {
+      g.beginPath(); g.roundRect(ox + b * cs, oy + a * cs, 7 * cs, 7 * cs, cs * .16); g.rect(ox + (b + 1) * cs, oy + (a + 1) * cs, 5 * cs, 5 * cs); g.fill("evenodd");
+      g.beginPath(); g.roundRect(ox + (b + 2) * cs, oy + (a + 2) * cs, 3 * cs, 3 * cs, cs * .12); g.fill();
+    }
+    // 3) ink = the real sauce colour and texture
+    const t = document.createElement("canvas"); t.width = t.height = S; const h = t.getContext("2d");
+    const av = document.createElement("canvas"); av.width = av.height = 8; const ag = av.getContext("2d"); ag.drawImage(imgs.sauce, 0, 0, 8, 8);
+    const ad = ag.getImageData(0, 0, 8, 8).data; let R = 0, G = 0, B = 0, N = 0; for (let i = 0; i < ad.length; i += 4) if (ad[i + 3] > 100) { R += ad[i]; G += ad[i + 1]; B += ad[i + 2]; N++; }
+    N = N || 1; h.fillStyle = "rgb(" + Math.round(R / N * .8) + "," + Math.round(G / N * .8) + "," + Math.round(B / N * .8) + ")"; h.fillRect(0, 0, S, S);
+    const tw = Math.max(120, T / 1.5); h.globalAlpha = .15;
+    for (let ty = 0; ty * tw < S; ty++) for (let tx = 0; tx * tw < S; tx++) { h.save(); h.translate(tx * tw + (tx & 1 ? tw : 0), ty * tw + (ty & 1 ? tw : 0)); h.scale(tx & 1 ? -1 : 1, ty & 1 ? -1 : 1); h.drawImage(imgs.sauce, 0, 0, tw, tw); h.restore(); }
+    h.globalAlpha = 1; h.globalCompositeOperation = "destination-in"; h.drawImage(m, 0, 0);
+    c.save(); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = cs * .12; c.shadowOffsetY = cs * .05; c.drawImage(t, 0, 0); c.restore();
+    // 4) raised look: dark lower-right rim, thin soft light
+    const Lc = document.createElement("canvas"); Lc.width = Lc.height = S; const lg = Lc.getContext("2d"), Kc = document.createElement("canvas"); Kc.width = Kc.height = S; const kg = Kc.getContext("2d");
+    const shade = (dx, dy, color) => {
+      lg.globalCompositeOperation = "source-over"; lg.clearRect(0, 0, S, S); lg.drawImage(t, 0, 0);
+      lg.globalCompositeOperation = "destination-out"; lg.drawImage(t, dx, dy);
+      lg.globalCompositeOperation = "source-in"; lg.fillStyle = color; lg.fillRect(0, 0, S, S);
+      kg.globalCompositeOperation = "source-over"; kg.clearRect(0, 0, S, S); kg.drawImage(Lc, 0, 0);
+      kg.globalCompositeOperation = "destination-in"; kg.drawImage(t, 0, 0); c.drawImage(Kc, 0, 0);
+    };
+    shade(-cs * .1, -cs * .1, "rgba(0,0,0,.3)"); shade(cs * .06, cs * .06, "rgba(255,255,255,.14)");
+    Lc.width = Lc.height = 0; Kc.width = Kc.height = 0; m.width = m.height = 0; t.width = t.height = 0;
+    // 5) rim toppings only, never closer than 0.6 module to the code
+    const es = d.edgeSize * S; const bc = document.createElement("canvas"); bc.width = bc.height = 140; const bg2 = bc.getContext("2d", { willReadFrequently: true }); bg2.drawImage(imgs.base, 0, 0, 140, 140);
+    const bare = (x, y) => { const o = es * .4; for (const [dx, dy] of [[0, 0], [o, 0], [-o, 0], [0, o], [0, -o]]) { const u = Math.max(0, Math.min(139, Math.round((x + dx) / S * 140))), v = Math.max(0, Math.min(139, Math.round((y + dy) / S * 140))), px2 = bg2.getImageData(u, v, 1, 1).data; if (px2[0] > 225 && px2[1] > 225 && px2[2] > 225) return true; } return false; };
+    const mg = cs * .6 + es * .45, step = es * 1.15;
+    for (let side = 0; side < 4; side++) {
+      const [lo, hi] = d.bands[side];
+      for (let p = S * .1; p < S * .9; p += step) {
+        if (rnd() < (d.skip || .3)) continue;
+        const dist = (lo + rnd() * (hi - lo)) * S, along = p + (rnd() - .5) * step * .3;
+        const x = side === 0 || side === 2 ? along : side === 1 ? S - dist : dist, y = side === 1 || side === 3 ? along : side === 0 ? dist : S - dist;
+        if (x > ox - mg && x < ox + T + mg && y > oy - mg && y < oy + T + mg) continue;
+        if (bare(x, y)) continue;
+        const e = imgs.edge[Math.floor(rnd() * imgs.edge.length)], kk = Math.min(es / e.width, es / e.height);
+        c.save(); c.translate(x, y); c.rotate(rnd() * 6.283); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = es * .12; c.shadowOffsetY = es * .05; c.drawImage(e, -e.width * kk / 2, -e.height * kk / 2, e.width * kk, e.height * kk); c.restore();
+      }
+    }
+    // 6) one real piece of food on each big eye (about 3.3 modules)
+    const hs = (heroK || [3.3, 3.2, 3.0][Math.min(attempt, 2)]) * cs;
+    for (const [a, b] of eyes) {
+      c.save(); c.shadowColor = "rgba(20,8,0,.3)"; c.shadowBlur = cs * .06; c.shadowOffsetY = cs * .03; c.drawImage(imgs.hero, ox + (b + 3.5) * cs - hs / 2, oy + (a + 3.5) * cs - hs / 2, hs, hs);
+      if (d.heroDark) { c.shadowColor = "transparent"; c.globalAlpha = d.heroDark; c.fillStyle = "#1a0a04"; c.beginPath(); c.arc(ox + (b + 3.5) * cs, oy + (a + 3.5) * cs, hs / 2 * .96, 0, 7); c.fill(); }
+      c.restore();
+    }
+    c.restore();
+    return { modules: n };
+  }
+  /* Extra strict check for food codes: jsQR at full size and at 400px with a light blur. */
+  async function jsqrStrict(canvas, text) {
+    if (typeof jsQR !== "function") return true;
+    const one = (cv) => { const w = cv.width, hh = cv.height, dd = cv.getContext("2d").getImageData(0, 0, w, hh), r = jsQR(dd.data, w, hh, { inversionAttempts: "dontInvert" }); return !!r && r.data === text; };
+    if (!one(canvas)) return false;
+    const tc = document.createElement("canvas"); tc.width = tc.height = 400; const tg = tc.getContext("2d");
+    try { tg.filter = "blur(1px)"; } catch (e) { }
+    tg.drawImage(canvas, 0, 0, 400, 400); const ok = one(tc); tc.width = 0; return ok;
+  }
+  async function renderFood2(canvas, text, style, opts) {
+    let imgs; try { imgs = await loadFood2(style.food); } catch (e) { return { success: false, error: "Images failed to load." }; }
+    let method = "none", info = { modules: 0 };
+    const st = FOODS2[style.food].start || 0, sizes = [3.3, 3.1, 3.2, 3.0];
+    for (let i = 0; i < 3; i++) {
+      const attempt = (st + i) % 3;
+      for (const hk of sizes) {
+        info = paintFood2(canvas, text, style, attempt, imgs, hk);
+        const warning = info.modules > 41 ? "Long link: the code is dense (" + info.modules + " modules). A shorter link makes bigger, more reliable sauce lines." : "";
+        if (opts.skipValidation) return { success: true, attempt, unverified: true, warning };
+        const v = await verify(canvas, text); method = v.method;
+        if (!v.ok) break;
+        if (await jsqrStrict(canvas, text)) return { success: true, attempt, method: v.method + "+jsQR", decoded: text, warning, modules: info.modules };
+      }
+    }
+    return { success: false, attempt: 2, method, error: "Could not verify this design.", modules: info.modules };
+  }
+  const FOOD2_STYLES = ["pizza", "cake"].map(id => ({ kind: "food", group: "Food", id: "fd-" + id, food: id, name: FOODS2[id].name, swatch: FOODS2[id].sw }));
+
+  function getStyle(id) { return PHOTO_STYLES.find(s => s.id === id) || ART_STYLES.find(s => s.id === id) || GEL_STYLES.find(s => s.id === id) || FOOD2_STYLES.find(s => s.id === id) || FOOD_STYLES.find(s => s.id === id) || DISH_STYLES.find(s => s.id === id) || TEXTURE_FOOD.find(s => s.id === id) || STYLES.find(s => s.id === id) || PHOTO_STYLES[0]; }
 
   /* Draws the style, verifies it, and falls back to calmer variants if needed. */
   async function render(canvas, text, styleId, opts = {}) {
@@ -1285,7 +1398,7 @@
     if (style.kind === "photo") return renderPhoto(canvas, text, style, opts);
     if (style.kind === "art") return renderArt(canvas, text, style, opts);
     if (style.kind === "gel") return renderGel(canvas, text, style, opts);
-    if (style.kind === "food") return renderFood(canvas, text, style, opts);
+    if (style.kind === "food") return style.food ? renderFood2(canvas, text, style, opts) : renderFood(canvas, text, style, opts);
     if (style.kind === "scene") return renderScene(canvas, text, style, opts);
     if (style.kind === "dish") return renderDish(canvas, text, style, opts);
     let method = "none";
@@ -1306,11 +1419,11 @@
     if (style.kind === "photo") return renderPhoto(canvas, text, style, { skipValidation: true });
     if (style.kind === "art") return renderArt(canvas, text, style, { skipValidation: true });
     if (style.kind === "gel") return renderGel(canvas, text, style, { skipValidation: true });
-    if (style.kind === "food") return renderFood(canvas, text, style, { skipValidation: true });
+    if (style.kind === "food") return style.food ? renderFood2(canvas, text, style, { skipValidation: true }) : renderFood(canvas, text, style, { skipValidation: true });
     if (style.kind === "scene") return renderScene(canvas, text, style, { skipValidation: true });
     if (style.kind === "dish") return renderDish(canvas, text, style, { skipValidation: true });
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES, FOOD2_STYLES) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);

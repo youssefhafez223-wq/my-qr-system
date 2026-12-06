@@ -532,7 +532,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <div class="designerPreview">
         <canvas id="designerCanvas" width="1024" height="1024" aria-label="QR design preview"></canvas>
         <small id="designerAddress"></small>
-        <small id="designerScanStatus" role="status">Preparing scan test…</small>
+        <small id="designerScanStatus" role="status" style="white-space:pre-line">Preparing scan test…</small>
       </div>
       <div class="designerControls">
         <h3>Styles</h3>
@@ -1801,7 +1801,7 @@ async function renderDesignerQR(targetCanvas = document.getElementById("designer
     designerLastResult = result;
     if (status) {
       status.textContent = result.success
-        ? "✓ Scan tested (" + result.method + ") — this code reads correctly"
+        ? "✓ Scan tested (" + result.method + ") — this code reads correctly" + (result.warning ? "\n⚠ " + result.warning : "")
         : "⚠ This design could not be scan-tested. Do not print it.";
       status.style.color = result.success ? "#35d39a" : "#ffb35c";
     }
@@ -1811,7 +1811,7 @@ async function renderDesignerQR(targetCanvas = document.getElementById("designer
 
 async function exportDesignerCanvas() {
   if (!designerCode) { alert("Choose a QR code first."); return null; }
-  const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = /^fd-/.test(designerFlower) ? 2000 : 2048;
   const result = await renderDesignerQR(canvas);
   if (!result || !result.success) { alert("This flower QR did not pass the scan test. Do not use it for printing."); return null; }
   return canvas;

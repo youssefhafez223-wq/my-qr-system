@@ -123,3 +123,12 @@ everything clipped to the dark-module squares, soft drop shadow).
 
 ## Food removed (Dec 6)
 All Food styles and public/food assets were deleted at the user's request. Only Flowers (10) and Art (8) remain. The dish-mode code (DISHES/paintDish) and scene code are still in floral-engine.js but unused; the full food work (sprites, dish photos, prompts in docs/) is in git history up to commit 17acbf1.
+
+## Food section: Pizza + Cake (Dec 6)
+- Styles `fd-pizza`, `fd-cake` (group "Food"), engine kind `food` in `floral-engine.js` (`paintFood2`, `renderFood2`). Assets in `public/food/`.
+- Dish photo untouched; QR drawn on top from the dish's own sauce (tomato / chocolate), EC level H, rounded merged modules, raised look.
+- Eyes: 7x7 frame, light gap, 3x3 dark centre, real food piece (pepperoni / chocolate ball) on top. Rim toppings only, 0.6 module clear of the code.
+- Pizza code = 80% of image width. Cake = 63% (cream area limit).
+- Check order: ZXing, then strict jsQR at full size and at 400px with blur. If all attempts fail, download stays blocked.
+- Export PNG 2000px. Warning shown when link makes > 41 modules.
+- Lesson: jsQR fails if the eye centre is mid-tone or the hero circle sticks out of the 3x3 centre too much; hero overlay darkness 0.85 fixes it.
