@@ -1204,7 +1204,7 @@
     burger: { name: "Burger", area: [.32, .31, .36], ink: ["#3a1608", "#5a2410", "#220c04"], hero: ["burger", 2], sw: "linear-gradient(#e8a24a 0 40%,#f7e08a 40% 70%,#5a2a14 70%)" },
     pizza: { name: "Pizza", start: 2, heroSize: 1.9, area: [.1, .1, .8], ink: ["#6b1a0f", "#8a2614", "#4d1209"], heroImg: "/food/dish/pepperoni.webp", sw: "linear-gradient(135deg,#f6dc9a 55%,#9a2a14)" },
     shawarma: { name: "Shawarma", area: [.12, .1, .76], ink: ["#4a2a14", "#6a3a1c", "#2e1709"], sw: "linear-gradient(135deg,#f3e6cf 55%,#5a3418)" },
-    sushi: { start: 2, name: "Sushi", area: [.105, .105, .79], ink: ["#0f1a12", "#1c2a1f", "#080e0a"], hero: ["sushi", 1], sw: "linear-gradient(135deg,#fbfaf4 55%,#142018)" },
+    sushi: { start: 1, name: "Sushi", wash: .2, area: [.115, .115, .77], ink: ["#0f1a12", "#1c2a1f", "#080e0a"], hero: ["sushi", 1], sw: "linear-gradient(135deg,#fbfaf4 55%,#142018)" },
     cake: { name: "Chocolate Cake", area: [.14, .13, .72], ink: ["#2a1409", "#42200f", "#1d0d05"], sw: "linear-gradient(135deg,#f7ecd2 55%,#3a1c0c)" },
     kunafa: { start: 1, name: "Kunafa", wash: .25, area: [.07, .07, .86], ink: ["#1c2a0d", "#2f4514", "#121b08"], sw: "linear-gradient(135deg,#f4a53a 55%,#33471a)" },
     waffle: { start: 1, name: "Waffle", wash: .3, area: [.08, .08, .84], ink: ["#2a1206", "#3f1d0c", "#1a0a03"], sw: "linear-gradient(135deg,#f0b24a 55%,#2a1206)" },
@@ -1312,5 +1312,5 @@
     decorate(canvas, style, paint(canvas, text, style, 0), text);
   }
 
-  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES, DISH_STYLES, FOOD_STYLES.filter(f => f.scene === "sushi" || f.scene === "brownies")) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
+  global.QromaFloral = { preloadScanner: loadZXing, STYLES: PHOTO_STYLES.map(s => Object.assign({ group: "Flowers" }, s)).concat(ART_STYLES, DISH_STYLES) /* GEL_STYLES (Neon) hidden: light-on-dark did not scan on the owner's phone */, VECTOR_STYLES: STYLES, render, draw, verify, getStyle };
 })(window);
