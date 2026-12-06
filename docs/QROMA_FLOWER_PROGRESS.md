@@ -120,3 +120,6 @@ everything clipped to the dark-module squares, soft drop shadow).
 - Tuning knobs per dish: area [x,y,w], ink colours, wash (lightens the photo under the code), heroSize.
 - Donuts: hero removed (bright donut hole broke the eye). Sushi: area shrunk to keep a light quiet zone inside the nori border.
 - Old scene styles for the other foods are hidden. Sushi Rolls (object mode) and Brownies (scene) remain.
+
+## Food removed (Dec 6)
+All Food styles and public/food assets were deleted at the user's request. Only Flowers (10) and Art (8) remain. The dish-mode code (DISHES/paintDish) and scene code are still in floral-engine.js but unused; the full food work (sprites, dish photos, prompts in docs/) is in git history up to commit 17acbf1.
