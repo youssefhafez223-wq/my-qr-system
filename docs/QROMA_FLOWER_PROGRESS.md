@@ -132,3 +132,10 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 - Dark tones inside the code are flattened (keeps colour, removes texture) because jsQR's binarizer turns textured dark areas into noise. Cream wash around the code removes busy crust/rim from the quiet zone.
 - Strict check order: ZXing on whole image, then jsQR at full resolution on the code + 4-module margin, then jsQR on the whole image at 400px with blur. Whole-image jsQR at 2000px is NOT required (it is flaky on photos with crust). Variants (attempt x seed x hero size) are tried until all pass; if none, download stays blocked.
 - Export PNG 2000px. Warning when link makes > 41 modules.
+
+### Pizza: reference-style look (Dec 6, evening)
+- Code lines = dark grainy red sauce (inkBase [112,17,13], red-grain kept, luminance flattened to cap 50 so jsQR stays happy).
+- Eyes: TL/BL sauce frame + pepperoni centre, TR sauce frame + 4 black olives. Sparse olive/jalapeno pieces and small scattered sauce drops on and around the code.
+- Toppings are drawn after the flatten pass (`post`), so they never lower contrast. Darker always wins over looks: lighter sauce (rcap 62) made jsQR fail on the crop.
+- Verified: ZXing+jsQR in engine at 1400 and 2000, zxingcpp reads at 2000..300 px (also blurred), real UI flow OK for pizza, cake, a flower and an art style.
+- Known limits: 45-module (long) link gives a denser code; toppings are small because big light pieces break scanning; cake code is about 70% of width.

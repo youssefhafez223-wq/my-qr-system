@@ -1279,9 +1279,9 @@
 
   /* ---------- Food 2: real dish photo + QR made of the dish's own sauce (pizza, cake) ---------- */
   const FOODS2 = {
-    pizza: { name: "Pizza", flatY: 50, wash: .85, skip: .1, start: 1, base: "/food/pizza.webp", area: [.1, .1, .8], atlas: "/food/pieces-pizza.webp", types: { pepp: [0, 4], olive: [5, 16], jalap: [17, 23], mush: [24, 29], beef: [30, 33] }, mix: [["pepp", 3, 1.06], ["olive", 5, 1.06], ["jalap", 2, 1.06], ["mush", 1, 1.0], ["beef", 2, .98]], sauce: "/food/sauce-pizza.webp", hero: "/food/hero-pepperoni.webp", heroDark: .85,
+    pizza: { name: "Pizza", skip: .35, post: true, rflat: true, rcap: 50, inkBase: [112, 17, 13], texA: .3, big: [["pepp", .95, 3], ["olive", .6, 4], ["jalap", .78, 2], ["beef", .5, 1.5]], dens: .14, drops: .1, outDrops: 30, eyeHero: ["hero", "olives", "hero"], heroDark: 0, flatBand: [46, 50, 70, 150], wash: .85, start: 1, base: "/food/pizza.webp", area: [.1, .1, .8], atlas: "/food/pieces-pizza.webp", types: { pepp: [0, 4], olive: [5, 16], jalap: [17, 23], mush: [24, 29], beef: [30, 33] },  sauce: "/food/sauce-pizza.webp", hero: "/food/hero-pepperoni.webp", heroDark: .85,
       edge: ["p_olives", "p_mush", "p_pepp", "p_jalap", "p_corn", "p_onion", "p_veg", "p_beef"], edgeSize: .05, bands: [[.045, .082], [.045, .082], [.045, .082], [.045, .082]], sw: "linear-gradient(135deg,#f3d58a 55%,#7a1d0c)" },
-    cake: { name: "Cake", flatY: 50, wash: .6, base: "/food/cake.webp", area: [.131, .12, .695], atlas: "/food/pieces-cake.webp", types: { ball: [0, 1], cherry: [2, 3], shard: [4, 17] }, mix: [["shard", 1, 1.45]], p: .75, frame: "balls", sauce: "/food/sauce-cake.webp", hero: "/food/hero-cherry.webp", heroDark: .35,
+    cake: { name: "Cake", inkBase: [72, 38, 26], dotHi: "130,80,56", texA: .3, big: [["shard", .5, 1, 1.75]], dens: .3, drops: .08, flatBand: [40, 44, 64, 150], wash: .6, base: "/food/cake.webp", area: [.131, .12, .695], atlas: "/food/pieces-cake.webp", types: { ball: [0, 1], cherry: [2, 3], shard: [4, 17] }, frame: "balls", sauce: "/food/sauce-cake.webp", hero: "/food/hero-cherry.webp", heroDark: .35,
       edge: [], edgeSize: .04, bands: [[.03, .06], [.03, .06], [.03, .06], [.03, .06]], sw: "linear-gradient(135deg,#f6ecd6 55%,#3a1e12)" }
   };
   const food2Cache = new Map();
@@ -1319,8 +1319,8 @@
     const t = document.createElement("canvas"); t.width = t.height = S; const h = t.getContext("2d");
     const av = document.createElement("canvas"); av.width = av.height = 8; const ag = av.getContext("2d"); ag.drawImage(imgs.sauce, 0, 0, 8, 8);
     const ad = ag.getImageData(0, 0, 8, 8).data; let R = 0, G = 0, B = 0, N = 0; for (let i = 0; i < ad.length; i += 4) if (ad[i + 3] > 100) { R += ad[i]; G += ad[i + 1]; B += ad[i + 2]; N++; }
-    N = N || 1; h.fillStyle = "rgb(" + Math.round(R / N * .8) + "," + Math.round(G / N * .8) + "," + Math.round(B / N * .8) + ")"; h.fillRect(0, 0, S, S);
-    const tw = Math.max(120, T / 1.5); h.globalAlpha = .15;
+    N = N || 1; h.fillStyle = d.inkBase ? "rgb(" + d.inkBase.join(",") + ")" : "rgb(" + Math.round(R / N * .8) + "," + Math.round(G / N * .8) + "," + Math.round(B / N * .8) + ")"; h.fillRect(0, 0, S, S);
+    const tw = Math.max(120, T / 1.5); h.globalAlpha = d.texA || .15;
     for (let ty = 0; ty * tw < S; ty++) for (let tx = 0; tx * tw < S; tx++) { h.save(); h.translate(tx * tw + (tx & 1 ? tw : 0), ty * tw + (ty & 1 ? tw : 0)); h.scale(tx & 1 ? -1 : 1, ty & 1 ? -1 : 1); h.drawImage(imgs.sauce, 0, 0, tw, tw); h.restore(); }
     h.globalAlpha = 1; h.globalCompositeOperation = "destination-in"; h.drawImage(m, 0, 0);
     c.save(); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = cs * .12; c.shadowOffsetY = cs * .05; c.drawImage(t, 0, 0); c.restore();
@@ -1338,12 +1338,34 @@
     // 4b) the code is made of the dish's own pieces: one piece stamped on each dark module
     const pick = (ty) => { const [a0, b0] = d.types[ty]; return a0 + Math.floor(rnd() * (b0 - a0 + 1)); };
     const stamp = (idx, x, y, sz, rot) => { c.save(); c.translate(x, y); c.rotate(rot); c.shadowColor = "rgba(20,8,0,.45)"; c.shadowBlur = cs * .1; c.shadowOffsetY = cs * .04; c.drawImage(imgs.atlas, (idx % 8) * 96, Math.floor(idx / 8) * 96, 96, 96, -sz / 2, -sz / 2, sz, sz); c.restore(); };
-    const wsum = d.mix.reduce((u, v) => u + v[1], 0);
-    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
-      if (isEye(r, k) || !q.isDark(r, k)) continue;
-      if (d.p && rnd() > d.p) continue;
-      let w = rnd() * wsum, mx = d.mix[0]; for (const e of d.mix) { if (w < e[1]) { mx = e; break; } w -= e[1]; }
-      stamp(pick(mx[0]), ox + (k + .5 + (rnd() - .5) * .06) * cs, oy + (r + .5 + (rnd() - .5) * .06) * cs, cs * mx[2] * (d.ss || 1) * (.95 + rnd() * .1), rnd() * 6.283);
+    const lights = [];
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (!q.isDark(r, k)) lights.push([ox + (k + .5) * cs, oy + (r + .5) * cs]);
+    const nearLight = (x, y, rad) => { const cr = Math.round((y - oy) / cs - .5), ck = Math.round((x - ox) / cs - .5); for (let r = cr - 3; r <= cr + 3; r++) for (let k = ck - 3; k <= ck + 3; k++) { if (r < 0 || k < 0 || r >= n || k >= n) continue; if (q.isDark(r, k)) continue; const dx = ox + (k + .5) * cs - x, dy = oy + (r + .5) * cs - y; if (dx * dx + dy * dy < rad * rad) return true; } return false; };
+    // sparse toppings that sit only on dark sauce, never over the centre of a light module
+    const bigTop = () => {
+    const big = d.big || [], bw = big.reduce((u, v) => u + v[2], 0), placed = [];
+    const cells = []; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (!isEye(r, k) && q.isDark(r, k)) cells.push([r, k]);
+    for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    for (const [r, k] of cells) {
+      if (!big.length || rnd() > (d.dens || .1)) continue;
+      let w = rnd() * bw, bt = big[0]; for (const e of big) { if (w < e[2]) { bt = e; break; } w -= e[2]; }
+      const R0 = bt[1] * cs, x = ox + (k + .5 + (rnd() - .5) * .2) * cs, y = oy + (r + .5 + (rnd() - .5) * .2) * cs;
+      if (nearLight(x, y, R0 + cs * (d.clear || .2))) continue;
+      if (placed.some(p => (p[0] - x) ** 2 + (p[1] - y) ** 2 < (p[2] + R0) ** 2 * .72)) continue;
+      placed.push([x, y, R0]);
+      stamp(pick(bt[0]), x, y, R0 * 2 * (bt[3] || 1.09), rnd() * 6.283);
+    }
+    };
+    if (!d.post) bigTop();
+    // tiny sauce drops on the light cheese between modules (never near a module centre)
+    const dotAt = (x, y, rad) => { c.save(); const g2 = c.createRadialGradient(x - rad * .3, y - rad * .35, rad * .1, x, y, rad); g2.addColorStop(0, "rgb(" + (d.dotHi || "205,70,50") + ")"); g2.addColorStop(1, "rgb(" + (d.inkBase || [120, 20, 15]).join(",") + ")"); c.fillStyle = g2; c.shadowColor = "rgba(40,10,0,.35)"; c.shadowBlur = rad * .6; c.shadowOffsetY = rad * .25; c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill(); c.restore(); };
+    const lightCell = (r, k) => r < 0 || k < 0 || r >= n || k >= n || !q.isDark(r, k);
+    if (d.drops) for (let r = 0; r <= n; r++) for (let k = 0; k <= n; k++) {
+      if (rnd() > d.drops) continue;
+      if (!(lightCell(r - 1, k - 1) && lightCell(r - 1, k) && lightCell(r, k - 1) && lightCell(r, k))) continue;
+      if (r < 2 || k < 2 || r > n - 2 || k > n - 2) continue;
+      if ((r < 8 && (k < 8 || k > n - 8)) || (r > n - 8 && k < 8)) continue;
+      dotAt(ox + k * cs + (rnd() - .5) * cs * .12, oy + r * cs + (rnd() - .5) * cs * .12, cs * (.09 + rnd() * .1));
     }
     if (d.frame === "balls") for (const [a, b] of eyes) for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
       if (i && i < 6 && j && j < 6) continue;
@@ -1365,25 +1387,41 @@
         c.save(); c.translate(x, y); c.rotate(rnd() * 6.283); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = es * .12; c.shadowOffsetY = es * .05; c.drawImage(e, -e.width * kk / 2, -e.height * kk / 2, e.width * kk, e.height * kk); c.restore();
       }
     }
+    if (d.outDrops) { const bare2 = (x, y) => { const u = Math.round(x / S * 139), v = Math.round(y / S * 139), px2 = bg2.getImageData(Math.max(0, Math.min(139, u)), Math.max(0, Math.min(139, v)), 1, 1).data; return px2[0] * .299 + px2[1] * .587 + px2[2] * .114 > 190 && px2[2] > 90; };
+      for (let i = 0; i < d.outDrops; i++) { const x = S * (.07 + rnd() * .86), y = S * (.07 + rnd() * .86); if (x > ox - cs * 1.1 && x < ox + T + cs * 1.1 && y > oy - cs * 1.1 && y < oy + T + cs * 1.1) continue; if (!bare2(x, y)) continue; dotAt(x, y, cs * (.1 + rnd() * .16)); } }
     // 6) one real piece of food on each big eye (about 3.3 modules)
     const hs = (heroK || [3.3, 3.2, 3.0][Math.min(attempt, 2)]) * cs;
-    for (const [a, b] of eyes) {
-      c.save(); c.shadowColor = "rgba(20,8,0,.3)"; c.shadowBlur = cs * .06; c.shadowOffsetY = cs * .03; c.drawImage(imgs.hero, ox + (b + 3.5) * cs - hs / 2, oy + (a + 3.5) * cs - hs / 2, hs, hs);
-      if (d.heroDark) { c.shadowColor = "transparent"; c.globalAlpha = d.heroDark; c.fillStyle = "#1a0a04"; c.beginPath(); c.arc(ox + (b + 3.5) * cs, oy + (a + 3.5) * cs, hs / 2 * .96, 0, 7); c.fill(); }
+    const eyeTop = () => eyes.forEach(([a, b], ei) => {
+      const cx = ox + (b + 3.5) * cs, cy = oy + (a + 3.5) * cs, kind = (d.eyeHero || [])[ei] || "hero";
+      c.save();
+      if (kind === "olives") {
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) stamp(pick("olive"), cx + sx * cs * .74, cy + sy * cs * .74, cs * 1.58, rnd() * 6.283);
+      } else {
+        c.shadowColor = "rgba(20,8,0,.3)"; c.shadowBlur = cs * .06; c.shadowOffsetY = cs * .03;
+        if (d.post) stamp(pick("pepp"), cx, cy, hs / .9, rnd() * 6.283); else c.drawImage(imgs.hero, cx - hs / 2, cy - hs / 2, hs, hs);
+        if (d.heroDark) { c.shadowColor = "transparent"; c.globalAlpha = d.heroDark; c.fillStyle = "#1a0a04"; c.beginPath(); c.arc(cx, cy, hs / 2 * .96, 0, 7); c.fill(); }
+      }
       c.restore();
-    }
+    });
+    if (!d.post) eyeTop();
     // 7) flatten dark tones inside the code: keeps the colours but removes busy texture so every scanner reads it
     {
       const bx = Math.max(0, Math.floor(ox - cs * .3)), by = Math.max(0, Math.floor(oy - cs * .3)), bw = Math.min(S - bx, Math.ceil(T + cs * .6)), bh = Math.min(S - by, Math.ceil(T + cs * .6));
-      const im = c.getImageData(bx, by, bw, bh), pd = im.data, X = [0, 45, 110, 150], Y = [36, 40, d.flatY || 50, 150];
+      const im = c.getImageData(bx, by, bw, bh), pd = im.data, X = [0, 45, 110, 150], Y = d.flatBand || [36, 40, d.flatY || 50, 150];
       for (let i = 0; i < pd.length; i += 4) {
         const L = pd[i] * .2126 + pd[i + 1] * .7152 + pd[i + 2] * .0722; if (L >= 150) continue;
+        if (d.rflat) { // keep the red grain of the sauce (red barely counts in luminance), squash everything else
+          const g3 = 22 + (pd[i + 1] - 22) * .2, b3 = 18 + (pd[i + 2] - 18) * .25, cap = d.rcap || 62;
+          let r3 = pd[i]; const L3 = .2126 * r3 + .7152 * g3 + .0722 * b3; if (L3 > cap) r3 = Math.max(60, (cap - .7152 * g3 - .0722 * b3) / .2126);
+          pd[i] = Math.max(0, Math.min(255, r3)); pd[i + 1] = Math.max(0, g3); pd[i + 2] = Math.max(0, b3); continue;
+        }
         let j = 0; while (L > X[j + 1]) j++; const L2 = Y[j] + (Y[j + 1] - Y[j]) * (L - X[j]) / (X[j + 1] - X[j]), kc = d.kc || 1.8;
         const r2 = L2 + (pd[i] - L) * kc, b2 = L2 + (pd[i + 2] - L) * kc, g2 = (L2 - .2126 * r2 - .0722 * b2) / .7152;
         pd[i] = Math.max(0, Math.min(255, r2)); pd[i + 1] = Math.max(0, Math.min(255, g2)); pd[i + 2] = Math.max(0, Math.min(255, b2));
       }
       c.putImageData(im, bx, by);
     }
+    if (d.post) { bigTop(); eyeTop(); }
     c.restore();
     const bm = Math.round(cs * 4), bx0 = Math.max(0, Math.round(ox - bm)), by0 = Math.max(0, Math.round(oy - bm));
     return { modules: n, box: [bx0, by0, Math.min(S - bx0, S - by0, Math.round(T + 2 * bm))] };
