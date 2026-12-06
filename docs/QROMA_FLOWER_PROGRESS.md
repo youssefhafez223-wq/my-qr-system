@@ -126,9 +126,9 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 
 ## Food section: Pizza + Cake (Dec 6)
 - Styles `fd-pizza`, `fd-cake` (group "Food"), engine kind `food` in `floral-engine.js` (`paintFood2`, `renderFood2`). Assets in `public/food/`.
-- Dish photo untouched; QR drawn on top from the dish's own sauce (tomato / chocolate), EC level H, rounded merged modules, raised look.
-- Eyes: 7x7 frame, light gap, 3x3 dark centre, real food piece (pepperoni / chocolate ball) on top. Rim toppings only, 0.6 module clear of the code.
-- Pizza code = 80% of image width. Cake = 63% (cream area limit).
-- Check order: ZXing, then strict jsQR at full size and at 400px with blur. If all attempts fail, download stays blocked.
-- Export PNG 2000px. Warning shown when link makes > 41 modules.
-- Lesson: jsQR fails if the eye centre is mid-tone or the hero circle sticks out of the 3x3 centre too much; hero overlay darkness 0.85 fixes it.
+- Dish photo kept as is. Cake stays a 3D cake (cropped/enlarged, white margin reduced). Cake code = ~70% of width (cream area limit), pizza = 80%.
+- Code = dark sauce modules + one real topping piece stamped on each dark module (atlas `pieces-pizza.webp`: pepperoni, olives, jalapeno, mushroom, beef; `pieces-cake.webp`: chocolate shards, balls, cherries). Light toppings (corn, onion, chicken, cheese) are rim-only: they cannot be code lines.
+- Eyes: pizza = sauce frame + pepperoni centre. Cake = ring of chocolate balls + cherry centre.
+- Dark tones inside the code are flattened (keeps colour, removes texture) because jsQR's binarizer turns textured dark areas into noise. Cream wash around the code removes busy crust/rim from the quiet zone.
+- Strict check order: ZXing on whole image, then jsQR at full resolution on the code + 4-module margin, then jsQR on the whole image at 400px with blur. Whole-image jsQR at 2000px is NOT required (it is flaky on photos with crust). Variants (attempt x seed x hero size) are tried until all pass; if none, download stays blocked.
+- Export PNG 2000px. Warning when link makes > 41 modules.

@@ -1223,7 +1223,7 @@
     const c = canvas.getContext("2d"); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = "#fff"; c.fillRect(0, 0, S, S); c.drawImage(im, 0, 0, S, S);
     const wash = Math.min(.85, (d.wash || 0) + [0, .22, .4][Math.min(attempt, 2)]);
-    if (wash) { c.save(); for (let i = 0; i < 6; i++) { const g2 = cs * (1.4 - i * .28); c.fillStyle = "rgba(255,248,230," + (wash / 6) + ")"; c.fillRect(ox - g2, oy - g2, T + 2 * g2, T + 2 * g2); } c.restore(); }
+    if (wash) { c.save(); for (let i = 0; i < 6; i++) { const g2 = cs * (2.0 - i * .36); c.fillStyle = "rgba(255,248,230," + (wash / 6) + ")"; c.fillRect(ox - g2, oy - g2, T + 2 * g2, T + 2 * g2); } c.restore(); }
     const eye = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
     // merged rounded blobs = the ink
     const m = document.createElement("canvas"); m.width = m.height = S; const g = m.getContext("2d");
@@ -1279,27 +1279,27 @@
 
   /* ---------- Food 2: real dish photo + QR made of the dish's own sauce (pizza, cake) ---------- */
   const FOODS2 = {
-    pizza: { name: "Pizza", wash: .5, skip: .1, start: 1, base: "/food/pizza.webp", area: [.1, .1, .8], sauce: "/food/sauce-pizza.webp", hero: "/food/hero-pepperoni.webp", heroDark: .85,
+    pizza: { name: "Pizza", flatY: 50, wash: .85, skip: .1, start: 1, base: "/food/pizza.webp", area: [.1, .1, .8], atlas: "/food/pieces-pizza.webp", types: { pepp: [0, 4], olive: [5, 16], jalap: [17, 23], mush: [24, 29], beef: [30, 33] }, mix: [["pepp", 3, 1.06], ["olive", 5, 1.06], ["jalap", 2, 1.06], ["mush", 1, 1.0], ["beef", 2, .98]], sauce: "/food/sauce-pizza.webp", hero: "/food/hero-pepperoni.webp", heroDark: .85,
       edge: ["p_olives", "p_mush", "p_pepp", "p_jalap", "p_corn", "p_onion", "p_veg", "p_beef"], edgeSize: .05, bands: [[.045, .082], [.045, .082], [.045, .082], [.045, .082]], sw: "linear-gradient(135deg,#f3d58a 55%,#7a1d0c)" },
-    cake: { name: "Cake", skip: .5, base: "/food/cake.webp", area: [.183, .128, .63], sauce: "/food/sauce-cake.webp", hero: "/food/hero-ball.webp", heroDark: .85,
-      edge: ["c_ball1", "c_balls", "c_shavs"], edgeSize: .04, bands: [[.045, .09], [.06, .105], [.165, .205], [.07, .115]], sw: "linear-gradient(135deg,#f6ecd6 55%,#3a1e12)" }
+    cake: { name: "Cake", flatY: 50, wash: .6, base: "/food/cake.webp", area: [.131, .12, .695], atlas: "/food/pieces-cake.webp", types: { ball: [0, 1], cherry: [2, 3], shard: [4, 17] }, mix: [["shard", 1, 1.45]], p: .75, frame: "balls", sauce: "/food/sauce-cake.webp", hero: "/food/hero-cherry.webp", heroDark: .35,
+      edge: [], edgeSize: .04, bands: [[.03, .06], [.03, .06], [.03, .06], [.03, .06]], sw: "linear-gradient(135deg,#f6ecd6 55%,#3a1e12)" }
   };
   const food2Cache = new Map();
   function loadFood2(id) {
     if (!food2Cache.has(id)) {
       const d = FOODS2[id];
-      food2Cache.set(id, Promise.all([loadImg(d.base), loadImg(d.sauce), loadImg(d.hero), Promise.all(d.edge.map(n => loadImg("/food/e-" + n + ".webp")))]).then(([base, sauce, hero, edge]) => ({ base, sauce, hero, edge })));
+      food2Cache.set(id, Promise.all([loadImg(d.base), loadImg(d.sauce), loadImg(d.hero), Promise.all(d.edge.map(n => loadImg("/food/e-" + n + ".webp"))), loadImg(d.atlas)]).then(([base, sauce, hero, edge, atlas]) => ({ base, sauce, hero, edge, atlas })));
       food2Cache.get(id).catch(() => food2Cache.delete(id));
     }
     return food2Cache.get(id);
   }
   function paintFood2(canvas, text, style, attempt, imgs, heroK) {
     const d = FOODS2[style.food], q = qrcode(0, "H"); q.addData(text); q.make();
-    const n = q.getModuleCount(), S = canvas.width, [ax, ay, aw] = d.area, T = S * aw, cs = T / n, ox = S * ax, oy = S * ay, rnd = foodRng(n * 131 + text.length * 7 + 3);
+    const n = q.getModuleCount(), S = canvas.width, [ax, ay, aw] = d.area, T = S * aw, cs = T / n, ox = S * ax, oy = S * ay, rnd = foodRng(n * 131 + text.length * 7 + 3 + (d.seed || 0) * 977);
     const c = canvas.getContext("2d"); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = "#fff"; c.fillRect(0, 0, S, S); c.drawImage(imgs.base, 0, 0, S, S);
     const wash = Math.min(.8, (d.wash || 0) + [0, .2, .38][Math.min(attempt, 2)]);
-    if (wash) { c.save(); for (let i = 0; i < 6; i++) { const g2 = cs * (1.4 - i * .28); c.fillStyle = "rgba(255,248,230," + (wash / 6) + ")"; c.fillRect(ox - g2, oy - g2, T + 2 * g2, T + 2 * g2); } c.restore(); }
+    if (wash) { c.save(); for (let i = 0; i < 6; i++) { const g2 = cs * (2.0 - i * .36); c.fillStyle = "rgba(255,248,230," + (wash / 6) + ")"; c.fillRect(ox - g2, oy - g2, T + 2 * g2, T + 2 * g2); } c.restore(); }
     const eyes = [[0, 0], [0, n - 7], [n - 7, 0]];
     const isEye = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
     // 1) data modules: rounded squares, blurred by a cheap down/up scale, then cut so neighbours merge into sauce
@@ -1335,6 +1335,20 @@
     };
     shade(-cs * .1, -cs * .1, "rgba(0,0,0,.3)"); shade(cs * .06, cs * .06, "rgba(255,255,255,.14)");
     Lc.width = Lc.height = 0; Kc.width = Kc.height = 0; m.width = m.height = 0; t.width = t.height = 0;
+    // 4b) the code is made of the dish's own pieces: one piece stamped on each dark module
+    const pick = (ty) => { const [a0, b0] = d.types[ty]; return a0 + Math.floor(rnd() * (b0 - a0 + 1)); };
+    const stamp = (idx, x, y, sz, rot) => { c.save(); c.translate(x, y); c.rotate(rot); c.shadowColor = "rgba(20,8,0,.45)"; c.shadowBlur = cs * .1; c.shadowOffsetY = cs * .04; c.drawImage(imgs.atlas, (idx % 8) * 96, Math.floor(idx / 8) * 96, 96, 96, -sz / 2, -sz / 2, sz, sz); c.restore(); };
+    const wsum = d.mix.reduce((u, v) => u + v[1], 0);
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+      if (isEye(r, k) || !q.isDark(r, k)) continue;
+      if (d.p && rnd() > d.p) continue;
+      let w = rnd() * wsum, mx = d.mix[0]; for (const e of d.mix) { if (w < e[1]) { mx = e; break; } w -= e[1]; }
+      stamp(pick(mx[0]), ox + (k + .5 + (rnd() - .5) * .06) * cs, oy + (r + .5 + (rnd() - .5) * .06) * cs, cs * mx[2] * (d.ss || 1) * (.95 + rnd() * .1), rnd() * 6.283);
+    }
+    if (d.frame === "balls") for (const [a, b] of eyes) for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+      if (i && i < 6 && j && j < 6) continue;
+      stamp(pick("ball"), ox + (b + j + .5) * cs, oy + (a + i + .5) * cs, cs * 1.22, 0);
+    }
     // 5) rim toppings only, never closer than 0.6 module to the code
     const es = d.edgeSize * S; const bc = document.createElement("canvas"); bc.width = bc.height = 140; const bg2 = bc.getContext("2d", { willReadFrequently: true }); bg2.drawImage(imgs.base, 0, 0, 140, 140);
     const bare = (x, y) => { const o = es * .4; for (const [dx, dy] of [[0, 0], [o, 0], [-o, 0], [0, o], [0, -o]]) { const u = Math.max(0, Math.min(139, Math.round((x + dx) / S * 140))), v = Math.max(0, Math.min(139, Math.round((y + dy) / S * 140))), px2 = bg2.getImageData(u, v, 1, 1).data; if (px2[0] > 225 && px2[1] > 225 && px2[2] > 225) return true; } return false; };
@@ -1347,7 +1361,7 @@
         const x = side === 0 || side === 2 ? along : side === 1 ? S - dist : dist, y = side === 1 || side === 3 ? along : side === 0 ? dist : S - dist;
         if (x > ox - mg && x < ox + T + mg && y > oy - mg && y < oy + T + mg) continue;
         if (bare(x, y)) continue;
-        const e = imgs.edge[Math.floor(rnd() * imgs.edge.length)], kk = Math.min(es / e.width, es / e.height);
+        if (!imgs.edge.length) continue; const e = imgs.edge[Math.floor(rnd() * imgs.edge.length)], kk = Math.min(es / e.width, es / e.height);
         c.save(); c.translate(x, y); c.rotate(rnd() * 6.283); c.shadowColor = "rgba(30,10,0,.4)"; c.shadowBlur = es * .12; c.shadowOffsetY = es * .05; c.drawImage(e, -e.width * kk / 2, -e.height * kk / 2, e.width * kk, e.height * kk); c.restore();
       }
     }
@@ -1358,33 +1372,54 @@
       if (d.heroDark) { c.shadowColor = "transparent"; c.globalAlpha = d.heroDark; c.fillStyle = "#1a0a04"; c.beginPath(); c.arc(ox + (b + 3.5) * cs, oy + (a + 3.5) * cs, hs / 2 * .96, 0, 7); c.fill(); }
       c.restore();
     }
+    // 7) flatten dark tones inside the code: keeps the colours but removes busy texture so every scanner reads it
+    {
+      const bx = Math.max(0, Math.floor(ox - cs * .3)), by = Math.max(0, Math.floor(oy - cs * .3)), bw = Math.min(S - bx, Math.ceil(T + cs * .6)), bh = Math.min(S - by, Math.ceil(T + cs * .6));
+      const im = c.getImageData(bx, by, bw, bh), pd = im.data, X = [0, 45, 110, 150], Y = [36, 40, d.flatY || 50, 150];
+      for (let i = 0; i < pd.length; i += 4) {
+        const L = pd[i] * .2126 + pd[i + 1] * .7152 + pd[i + 2] * .0722; if (L >= 150) continue;
+        let j = 0; while (L > X[j + 1]) j++; const L2 = Y[j] + (Y[j + 1] - Y[j]) * (L - X[j]) / (X[j + 1] - X[j]), kc = d.kc || 1.8;
+        const r2 = L2 + (pd[i] - L) * kc, b2 = L2 + (pd[i + 2] - L) * kc, g2 = (L2 - .2126 * r2 - .0722 * b2) / .7152;
+        pd[i] = Math.max(0, Math.min(255, r2)); pd[i + 1] = Math.max(0, Math.min(255, g2)); pd[i + 2] = Math.max(0, Math.min(255, b2));
+      }
+      c.putImageData(im, bx, by);
+    }
     c.restore();
-    return { modules: n };
+    const bm = Math.round(cs * 4), bx0 = Math.max(0, Math.round(ox - bm)), by0 = Math.max(0, Math.round(oy - bm));
+    return { modules: n, box: [bx0, by0, Math.min(S - bx0, S - by0, Math.round(T + 2 * bm))] };
   }
   /* Extra strict check for food codes: jsQR at full size and at 400px with a light blur. */
-  async function jsqrStrict(canvas, text) {
+  async function jsqrStrict(canvas, text, box) {
     if (typeof jsQR !== "function") return true;
-    const one = (cv) => { const w = cv.width, hh = cv.height, dd = cv.getContext("2d").getImageData(0, 0, w, hh), r = jsQR(dd.data, w, hh, { inversionAttempts: "dontInvert" }); return !!r && r.data === text; };
-    if (!one(canvas)) return false;
-    const tc = document.createElement("canvas"); tc.width = tc.height = 400; const tg = tc.getContext("2d");
+    const one = (cv, x, y, w, hh) => { const dd = cv.getContext("2d").getImageData(x, y, w, hh), r = jsQR(dd.data, w, hh, { inversionAttempts: "dontInvert" }); return !!r && r.data === text; };
+    // 1) full resolution, on the code with a 4-module margin (jsQR's locator gets lost on the busy crust/rim of a photo)
+    const [bx, by, bw] = box || [0, 0, Math.min(canvas.width, canvas.height)];
+    if (!one(canvas, bx, by, bw, bw)) return false;
+    // 2) the whole picture shrunk to 400px with a light blur
+    const tc = document.createElement("canvas"); tc.width = tc.height = 400; const tg = tc.getContext("2d", { willReadFrequently: true });
     try { tg.filter = "blur(1px)"; } catch (e) { }
-    tg.drawImage(canvas, 0, 0, 400, 400); const ok = one(tc); tc.width = 0; return ok;
+    tg.drawImage(canvas, 0, 0, 400, 400); const ok = one(tc, 0, 0, 400, 400); tc.width = 0; return ok;
   }
   async function renderFood2(canvas, text, style, opts) {
     let imgs; try { imgs = await loadFood2(style.food); } catch (e) { return { success: false, error: "Images failed to load." }; }
     let method = "none", info = { modules: 0 };
-    const st = FOODS2[style.food].start || 0, sizes = [3.3, 3.1, 3.2, 3.0];
-    for (let i = 0; i < 3; i++) {
-      const attempt = (st + i) % 3;
-      for (const hk of sizes) {
-        info = paintFood2(canvas, text, style, attempt, imgs, hk);
-        const warning = info.modules > 41 ? "Long link: the code is dense (" + info.modules + " modules). A shorter link makes bigger, more reliable sauce lines." : "";
-        if (opts.skipValidation) return { success: true, attempt, unverified: true, warning };
-        const v = await verify(canvas, text); method = v.method;
-        if (!v.ok) break;
-        if (await jsqrStrict(canvas, text)) return { success: true, attempt, method: v.method + "+jsQR", decoded: text, warning, modules: info.modules };
+    const D = FOODS2[style.food], st = D.start || 0, sizes = [3.3, 3.1, 3.0];
+    try {
+      for (let i = 0; i < 3; i++) {
+        const attempt = (st + i) % 3;
+        for (const sd of [0, 1, 2, 3]) {
+          for (const hk of sizes) {
+            D.seed = sd;
+            info = paintFood2(canvas, text, style, attempt, imgs, hk);
+            const warning = info.modules > 41 ? "Long link: the code is dense (" + info.modules + " modules). A shorter link makes bigger, more reliable lines." : "";
+            if (opts.skipValidation) return { success: true, attempt, unverified: true, warning };
+            const v = await verify(canvas, text); method = v.method;
+            if (!v.ok) continue;
+            if (await jsqrStrict(canvas, text, info.box)) return { success: true, attempt, method: v.method + "+jsQR", decoded: text, warning, modules: info.modules };
+          }
+        }
       }
-    }
+    } finally { D.seed = 0; }
     return { success: false, attempt: 2, method, error: "Could not verify this design.", modules: info.modules };
   }
   const FOOD2_STYLES = ["pizza", "cake"].map(id => ({ kind: "food", group: "Food", id: "fd-" + id, food: id, name: FOODS2[id].name, swatch: FOODS2[id].sw }));
