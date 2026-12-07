@@ -8,6 +8,7 @@
 <title>QROMA - Dashboard</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 
 <style>
 * {
@@ -308,6 +309,38 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 .scanSelectCell input{width:18px;height:18px;margin:0;accent-color:#079fe9}
 
 @media(max-width:650px){.lockButton{width:42px;height:42px;min-width:42px;font-size:20px}.noteModal{padding:16px}}
+
+/* QROMA QR DESIGNER */
+#designerOverlay{position:fixed;inset:0;z-index:1200;background:#05070bea;display:none;align-items:center;justify-content:center;padding:18px;overflow:auto}
+#designerOverlay.open{display:flex}
+.designerShell{width:min(1120px,100%);max-height:94vh;overflow:auto;background:#111820;border:1px solid #344351;border-radius:18px;padding:22px;box-shadow:0 24px 80px #000b}
+.designerHead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.designerHead h2{color:#f4c542;margin:0}
+.designerGrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:20px}
+.designerPreview{background:#0A1AA8;border-radius:0;padding:0;color:#E6FFFF;display:flex;flex-direction:column;align-items:stretch;justify-content:center;min-height:0;overflow:hidden;gap:0}
+#designerCanvas{width:100%;max-width:680px;height:auto;aspect-ratio:1;display:block;background:transparent;border-radius:0;align-self:center}
+.designerPreview small{margin:0;padding:7px 12px;color:#C9F8FF;text-align:center;overflow-wrap:anywhere}
+#trialStyleGallery [data-trial="navy"],#trialStyleGallery [data-trial="emerald"]{display:none}
+#trialStyleGallery [data-trial="cyan"]{grid-column:1/-1;max-width:240px;justify-self:center}
+#trialStyleGallery [data-trial="cyan"] canvas{background:transparent;border-radius:0}
+#designerScanStatus{color:#BFF5FF}
+#designerScanStatus.warning{color:#FFD38A}
+.designerControls{min-width:0}
+.designerControls h3{font-size:15px;margin:14px 0 9px;color:#f4c542}
+.designerChoiceRow{display:flex;flex-wrap:wrap;gap:7px}
+.designerChoice{margin:0!important;background:#26323d;color:#fff;border:1px solid #465462}
+.designerChoice.selected{background:#f4c542;color:#101014;border-color:#f4c542}
+.designerColorRow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.designerColorRow label{font-size:12px;color:#cbd5df;display:flex;align-items:center;gap:7px}
+.designerColorRow input[type=color]{width:44px;height:38px;padding:2px;margin:0;border:1px solid #465462;border-radius:8px;background:#26323d}
+.designerUpload{display:block;width:100%;padding:10px;border:1px dashed #647587;border-radius:10px;background:#1a2530;color:#dce5ed;margin-top:8px}
+.designerActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.designerHint{font-size:12px;line-height:1.5;color:#aab7c4;margin-top:10px}
+@media(max-width:760px){#designerOverlay{padding:8px}.designerShell{padding:14px;max-height:98vh}.designerGrid{grid-template-columns:1fr}.designerPreview{min-height:300px}.flowerGallery{grid-template-columns:repeat(2,minmax(0,1fr))}.foodGallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* QROMA food QR designer */
+.foodGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.foodOption{margin:0!important;padding:9px!important;background:#1a2530;border:1px solid #344351;border-radius:12px;color:#fff;text-align:left}.foodOption.selected{border:2px solid #f4c542;background:#28313a}.foodOption canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:#fff}.foodOption span{display:block;font-size:13px;margin:8px 2px 2px}.scanStatus{display:block;min-height:20px;font-size:12px;font-weight:700;color:#0c7c61}.scanStatus.warning{color:#c47b18}
 </style>
 </head>
 
@@ -353,6 +386,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button onclick="openScanner()">Scan QR</button>
       <button onclick="openScanStats()">Total Scans</button>
       <button onclick="openNotes()">Notes</button>
+      <button onclick="openQRDesigner(currentQR || (qrItems[0] && qrItems[0].code))">QR Designer</button>
     </div>
   </div>
 
@@ -482,6 +516,41 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       Close
     </button>
 
+  </div>
+</div>
+
+
+<div id="designerOverlay" role="dialog" aria-modal="true" aria-labelledby="designerHeading">
+  <div class="designerShell">
+    <div class="designerHead">
+      <div><h2 id="designerHeading">QROMA Design Studio</h2><p class="subtitle" style="margin:5px 0 0">Choose a Trial liquid QR style and customize its appearance.</p></div>
+      <button class="secondary" onclick="closeQRDesigner()">Close</button>
+    </div>
+    <div class="designerGrid">
+      <div class="designerPreview">
+        <canvas id="designerCanvas" width="2000" height="2000" aria-label="QR design preview"></canvas>
+        <small id="designerAddress"></small><small id="designerScanStatus" class="scanStatus">Preparing scan test…</small>
+      </div>
+      <div class="designerControls" dir="rtl">
+        <h3>Trial — Electric Cyan</h3>
+        <div class="foodGallery" id="trialStyleGallery">
+          <button class="foodOption selected" data-trial="navy" onclick="selectTrialStyle('navy')"><canvas id="trialNavyThumb" width="220" height="220"></canvas><span>1. Royal Navy</span></button>
+          <button class="foodOption selected" data-trial="cyan" onclick="selectTrialStyle('cyan')" class="foodOption selected"><canvas id="trialCyanThumb" width="220" height="220"></canvas><span>2. Electric Cyan</span></button>
+          <button class="foodOption" data-trial="emerald" onclick="selectTrialStyle('emerald')"><canvas id="trialEmeraldThumb" width="220" height="220"></canvas><span>3. Emerald</span></button>
+        </div>
+        <h3>طريقة العرض</h3>
+        <div class="designerChoiceRow">
+          <button id="trialInverted" class="designerChoice selected" onclick="setTrialMode('inverted')">Inverted (مثل المعاينة)</button>
+          <button id="trialStandard" class="designerChoice" onclick="setTrialMode('standard')">Standard (الأكثر أماناً)</button>
+        </div>
+        <p class="designerHint" id="trialLinkWarning">الروابط القصيرة تعطي شكلاً أنظف وفرصة قراءة أفضل. وضع Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح.</p>
+        <small id="trialScanStatus" class="scanStatus" aria-live="polite">جارٍ تجهيز اختبار القراءة…</small>
+        <div class="designerActions">
+          <button class="primary" onclick="downloadDesignerQR()">تنزيل PNG بدقة 2000px</button>
+          <button class="success" onclick="saveDesignerQR()">تم</button>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -757,9 +826,13 @@ async function loadQR() {
       status.textContent = item.is_active ? "Active" : "Disabled";
       status.className = "status";
       const actions = document.createElement("td");
+      const designBtn = document.createElement("button");
+      designBtn.className = "secondary";
+      designBtn.textContent = "Design QR Code";
+      designBtn.onclick = () => openQRDesigner(item.code);
       const qrBtn = document.createElement("button");
       qrBtn.className = "primary";
-      qrBtn.textContent = "Generate QR";
+      qrBtn.textContent = "Generate QR Code";
       qrBtn.onclick = () => showQR(item.code);
       const editBtn = document.createElement("button");
       editBtn.className = "secondary";
@@ -786,7 +859,7 @@ async function loadQR() {
       lockBtn.title = item.is_locked ? "Unlock QR code" : "Lock QR code";
       lockBtn.setAttribute("aria-label", lockBtn.title);
       lockBtn.onclick = () => setQrLock(item.code, !!item.is_locked);
-      actions.append(qrBtn, editBtn, toggleBtn, deleteBtn, lockBtn);
+      actions.append(designBtn, qrBtn, editBtn, toggleBtn, deleteBtn, lockBtn);
       tr.append(name, destination, status, actions);
       list.appendChild(tr);
     });
@@ -1565,26 +1638,25 @@ async function lookupScannedCode() {
 
 /* HIGH RESOLUTION QR GENERATOR */
 
-function showQR(code) {
-
+async function showQR(code) {
   currentQR = code;
-
-  const address =
-    location.origin + "/r/" + encodeURIComponent(code);
-
+  const saved = getSavedQrDesign(code);
+  if (!saved) {
+    await openQRDesigner(code);
+    alert("Choose a floral template and tap Done. Then Generate QR Code will show your saved design.");
+    return;
+  }
+  designerCode = code;
+  await applyDesignerSettings(saved);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1500;
+  canvas.height = 1500;
+  renderDesignerQR(canvas, false);
+  const address = location.origin + "/r/" + encodeURIComponent(code);
   const container = document.getElementById("qrcode");
-
   container.innerHTML = "";
-
+  container.appendChild(canvas);
   document.getElementById("qrAddress").textContent = address;
-
-  new QRCode(container, {
-    text: address,
-    width: 1200,
-    height: 1200,
-    correctLevel: QRCode.CorrectLevel.H
-  });
-
   document.getElementById("qrModal").style.display = "flex";
 }
 
@@ -1639,6 +1711,258 @@ function downloadQR() {
   link.click();
 }
 
+
+/* QROMA TRIAL — Electric Cyan liquid QR renderer. Isolated to this designer section. */
+const QR_DESIGN_STORAGE_KEY="qroma_qr_designs_v2";
+const TRIAL_PALETTES={
+ navy:{ink:"#F3EBD3",bg:"#0B1B6B",glow:"#F3EBD3"},
+ cyan:{ink:"#D8FBFF",bg:"#0A1AA8",glow:"#1E6BFF"},
+ emerald:{ink:"#EAF5EC",bg:"#0E7A4F",glow:"#EAF5EC"}
+};
+let designerCode="",trialStyle="cyan",trialMode="inverted";
+const TRIAL_SAMPLE_PAYLOAD="QROMA-TRIAL-CYAN-01";
+function getAllSavedQrDesigns(){try{return JSON.parse(localStorage.getItem(QR_DESIGN_STORAGE_KEY)||"{}")}catch{return {}}}
+function getSavedQrDesign(code){return getAllSavedQrDesigns()[code]||null}
+function trialColors(){
+ if(trialMode==="standard")return {bg:"#E6FFFF",edge:"#0A0F8F",core:"#0A1AA8",outline:"#D8FBFF",glow:"#00B4FF",finder:"#E6FFFF"};
+ return {bg:"#0A1AA8",edge:"#00B4FF",core:"#E6FFFF",outline:"#0A0F8F",glow:"#1E6BFF",finder:"#1D2BFF"};
+}
+function trialHash(ix,iy,seed){
+ let n=Math.imul(ix|0,374761393)+Math.imul(iy|0,668265263)+Math.imul(seed|0,1442695041);
+ n=Math.imul(n^(n>>>13),1274126177);n^=n>>>16;
+ return (n>>>0)/4294967295*2-1;
+}
+function trialFade(t){return t*t*(3-2*t)}
+function trialNoise(x,y,seed){
+ const ix=Math.floor(x),iy=Math.floor(y),fx=trialFade(x-ix),fy=trialFade(y-iy);
+ const a=trialHash(ix,iy,seed),b=trialHash(ix+1,iy,seed),c=trialHash(ix,iy+1,seed),d=trialHash(ix+1,iy+1,seed);
+ const u=a+(b-a)*fx,v=c+(d-c)*fx;return u+(v-u)*fy;
+}
+function trialWarp(x,y,cell,seed){
+ const nx=x/(cell*3),ny=y/(cell*3);
+ return {x:x+trialNoise(nx,ny,seed)*.35*cell,y:y+trialNoise(nx,ny,seed+97)*.35*cell};
+}
+function createTrialMatrix(payload){
+ if(!window.QRCode)return null;
+ try{
+  const holder=document.createElement("div");
+  const instance=new QRCode(holder,{text:payload,width:1000,height:1000,correctLevel:QRCode.CorrectLevel.Q});
+  const matrix=instance&&instance._oQRCode;
+  if(!matrix||typeof matrix.getModuleCount!=="function"||typeof matrix.isDark!=="function")return null;
+  return {matrix,count:matrix.getModuleCount()};
+ }catch{return null}
+}
+function trialIsFinderZone(r,c,n){return (r<8&&c<8)||(r<8&&c>=n-8)||(r>=n-8&&c<8)}
+function trialTraceWobblyRing(ctx,cx,cy,radius,cell,seed,reverse=false){
+ const steps=128;
+ for(let i=0;i<=steps;i++){
+  const a=(i/steps)*Math.PI*2*(reverse?-1:1);
+  const q=trialNoise(cx/(cell*3)+Math.cos(a)*1.25,cy/(cell*3)+Math.sin(a)*1.25,seed);
+  const organicSquare=Math.cos(4*a+.28)*.075*cell+Math.sin(3*a+.6)*.035*cell;
+  const rr=radius+q*.35*cell+organicSquare,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }
+ ctx.closePath();
+}
+function makeTrialBinaryMask(canvas,matrixInfo,blurModules){
+ const {matrix,count:n}=matrixInfo,size=canvas.width,cell=size/n;
+ const raw=document.createElement("canvas");raw.width=size;raw.height=size;
+ const rctx=raw.getContext("2d",{willReadFrequently:true});
+ rctx.fillStyle="#fff";
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+  if(!matrix.isDark(r,c)||trialIsFinderZone(r,c,n))continue;
+  const p=trialWarp((c+.5)*cell,(r+.5)*cell,cell,31);
+  rctx.beginPath();rctx.arc(p.x,p.y,cell*.8,0,Math.PI*2);rctx.fill();
+ }
+ // Organic finder rings are part of the same blurred mask, not square QR finder blocks.
+ const centers=[[3.5,3.5,11],[n-3.5,3.5,23],[3.5,n-3.5,37]];
+ centers.forEach(([gx,gy,seed])=>{
+  const cx=gx*cell,cy=gy*cell;
+  rctx.beginPath();
+  trialTraceWobblyRing(rctx,cx,cy,3.38*cell,cell,seed,false);
+  trialTraceWobblyRing(rctx,cx,cy,2.12*cell,cell,seed,true);
+  rctx.fill("evenodd");
+ });
+ const soft=document.createElement("canvas");soft.width=size;soft.height=size;
+ const sctx=soft.getContext("2d",{willReadFrequently:true});
+ sctx.filter="blur("+Math.max(.1,cell*blurModules)+"px)";sctx.drawImage(raw,0,0);sctx.filter="none";
+ const im=sctx.getImageData(0,0,size,size),d=im.data;
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;
+  // Tiny deterministic threshold noise irregularizes only the softened boundary.
+  let h=Math.imul(x+1,374761393)^Math.imul(y+1,668265263);h=Math.imul(h^(h>>>13),1274126177);
+  const noise=((h>>>0)/4294967295-.5)*10;
+  const inside=d[i+3]+noise>=128;
+  d[i]=d[i+1]=d[i+2]=255;d[i+3]=inside?255:0;
+ }
+ sctx.putImageData(im,0,0);
+ return {mask:soft,cell,count:n};
+}
+function trialDistanceMap(maskCanvas){
+ const w=Math.floor(maskCanvas.width/2),h=Math.floor(maskCanvas.height/2),src=maskCanvas.getContext("2d").getImageData(0,0,maskCanvas.width,maskCanvas.height).data;
+ const dist=new Uint16Array(w*h),INF=60000;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const on=src[((y*2)*maskCanvas.width+x*2)*4+3]>127;
+  dist[y*w+x]=(!on||x===0||y===0||x===w-1||y===h-1)?0:INF;
+ }
+ // Two-pass chamfer distance transform (3 orthogonal / 4 diagonal units).
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x;if(!dist[i])continue;let v=dist[i];
+  if(x)v=Math.min(v,dist[i-1]+3);if(y)v=Math.min(v,dist[i-w]+3);
+  if(x&&y)v=Math.min(v,dist[i-w-1]+4);if(x<w-1&&y)v=Math.min(v,dist[i-w+1]+4);
+  dist[i]=v;
+ }
+ for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){
+  const i=y*w+x;if(!dist[i])continue;let v=dist[i];
+  if(x<w-1)v=Math.min(v,dist[i+1]+3);if(y<h-1)v=Math.min(v,dist[i+w]+3);
+  if(x<w-1&&y<h-1)v=Math.min(v,dist[i+w+1]+4);if(x&&y<h-1)v=Math.min(v,dist[i+w-1]+4);
+  dist[i]=v;
+ }
+ return {dist,w,h};
+}
+function trialBackground(ctx,size,colors){
+ ctx.clearRect(0,0,size,size);
+ const g=ctx.createRadialGradient(size*.48,size*.43,size*.04,size*.5,size*.5,size*.78);
+ g.addColorStop(0,colors.bg==="#0A1AA8"?"#142BC5":"#FFFFFF");
+ g.addColorStop(.68,colors.bg);g.addColorStop(1,colors.bg);
+ ctx.fillStyle=g;ctx.fillRect(0,0,size,size);
+}
+function renderTrialShading(canvas,maskCanvas,cell){
+ const size=canvas.width,colors=trialColors(),ctx=canvas.getContext("2d",{willReadFrequently:true});
+ trialBackground(ctx,size,colors);
+ // Soft blue spill around the blobs, outside the hard silhouette.
+ const glow=document.createElement("canvas");glow.width=size;glow.height=size;
+ const gctx=glow.getContext("2d");gctx.fillStyle=colors.glow;gctx.fillRect(0,0,size,size);
+ gctx.globalCompositeOperation="destination-in";gctx.drawImage(maskCanvas,0,0);gctx.globalCompositeOperation="source-over";
+ ctx.save();ctx.globalAlpha=trialMode==="inverted"?.35:.20;ctx.filter="blur("+Math.max(1,cell*.72)+"px)";ctx.drawImage(glow,0,0);ctx.restore();
+ const maskData=maskCanvas.getContext("2d").getImageData(0,0,size,size).data;
+ const dm=trialDistanceMap(maskCanvas),out=ctx.createImageData(size,size),od=out.data;
+ const edge=hexToRgb(colors.edge),core=hexToRgb(colors.core),outline=hexToRgb(colors.outline);
+ const line=Math.max(1,cell*.12),fade=Math.max(1,cell*.72);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;if(maskData[i+3]<128)continue;
+  const smallX=Math.min(dm.w-1,x>>1),smallY=Math.min(dm.h-1,y>>1);
+  const d=(dm.dist[smallY*dm.w+smallX]/3)*2;
+  let rgb;
+  if(d<line)rgb=outline;
+  else{
+   let t=Math.max(0,Math.min(1,(d-line)/fade));
+   // Soft cyan-to-ice center with a restrained embossed light direction.
+   const light=Math.max(.90,Math.min(1.12,1.01+(1-y/size)*.075+(1-x/size)*.035));
+   rgb=[0,1,2].map(k=>Math.max(0,Math.min(255,Math.round((edge[k]+(core[k]-edge[k])*t)*light))));
+  }
+  od[i]=rgb[0];od[i+1]=rgb[1];od[i+2]=rgb[2];od[i+3]=255;
+ }
+ ctx.putImageData(out,0,0);
+ // Finder centres: solid round electric-blue discs, deliberately not square.
+ if(trialMode==="inverted"){
+  const n=maskData?Math.round(size/cell):0;
+  [[3.5,3.5],[n-3.5,3.5],[3.5,n-3.5]].forEach(([gx,gy])=>{
+   const cx=gx*cell,cy=gy*cell,grad=ctx.createRadialGradient(cx-cell*.25,cy-cell*.28,1,cx,cy,cell*1.35);
+   grad.addColorStop(0,"#243DFF");grad.addColorStop(.72,"#1D2BFF");grad.addColorStop(1,"#1420D8");
+   ctx.beginPath();ctx.arc(cx,cy,cell*1.45,0,Math.PI*2);ctx.fillStyle=grad;ctx.fill();
+  });
+ }
+}
+function hexToRgb(hex){return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)]}
+function makeTrialMask(canvas,matrixInfo,blurModules){
+ const shape=makeTrialBinaryMask(canvas,matrixInfo,blurModules);
+ renderTrialShading(canvas,shape.mask,shape.cell);
+ return {cell:shape.cell,count:shape.count};
+}
+function trialPayload(){return location.origin+"/r/"+encodeURIComponent(designerCode)}
+function testTrialDecode(source,payload){
+ if(typeof window.jsQR!=="function")return {ok:false,unavailable:true};
+ const decode=(size,blurred)=>{
+  const c=document.createElement("canvas");c.width=size;c.height=size;
+  const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(source,0,0,size,size);
+  if(blurred){const t=document.createElement("canvas");t.width=size;t.height=size;const z=t.getContext("2d");z.filter="blur(0.35px)";z.drawImage(c,0,0);x.clearRect(0,0,size,size);x.drawImage(t,0,0)}
+  const p=x.getImageData(0,0,size,size);
+  const found=jsQR(p.data,size,size,{inversionAttempts:"attemptBoth"});
+  return !!found&&found.data===payload;
+ };
+ return {ok:decode(source.width,false)&&decode(300,true)};
+}
+function setTrialStatus(message,warning){
+ ["designerScanStatus","trialScanStatus"].forEach(id=>{const el=document.getElementById(id);if(el){el.textContent=message;el.classList.toggle("warning",!!warning)}});
+}
+function renderAndVerifyFoodQr(canvas,payload,showStatus=true){
+ const actual=createTrialMatrix(payload);
+ if(!actual)return {ok:false,unavailable:true};
+ const tooLong=actual.count>33;
+ // A short sample is shown solely so the user can judge the artwork; it is never exportable.
+ const info=tooLong?createTrialMatrix(TRIAL_SAMPLE_PAYLOAD):actual;
+ if(!info)return {ok:false,unavailable:true};
+ let result={ok:false},sigma=.60,used=sigma;
+ for(let attempt=0;attempt<=5;attempt++){
+  makeTrialMask(canvas,info,sigma);
+  const test=testTrialDecode(canvas,tooLong?TRIAL_SAMPLE_PAYLOAD:payload);
+  result=test;used=sigma;
+  if(test.ok)break;
+  sigma*=.90;
+ }
+ if(tooLong){
+  if(showStatus)setTrialStatus("الرابط الحالي طويل ولا يناسب QR Version 4 بمستوى Q. استخدم رابط تحويل أقصر؛ المعروض الآن معاينة شكلية فقط وليست رمز رابطك.",true);
+  return {ok:false,longLink:true,visualTest:result.ok,modules:actual.count,blur:used};
+ }
+ if(showStatus)setTrialStatus(result.ok?"✓ اجتاز اختبار jsQR بالحجم الكامل و300px مع تمويه خفيف.":"⚠ لم ينجح اختبار القراءة بعد 5 محاولات تخفيف للتمويه. تم إيقاف التنزيل.",!result.ok);
+ return {...result,longLink:false,modules:actual.count,blur:used};
+}
+function selectTrialStyle(style){trialStyle=style;document.querySelectorAll("[data-trial]").forEach(b=>b.classList.toggle("selected",b.dataset.trial===style));renderDesignerPreview()}
+function setTrialMode(mode){trialMode=mode;document.getElementById("trialInverted").classList.toggle("selected",mode==="inverted");document.getElementById("trialStandard").classList.toggle("selected",mode==="standard");renderDesignerPreview()}
+function renderTrialThumbs(){
+ const c=document.getElementById("trialCyanThumb");if(!c)return;
+ const prior=trialStyle;trialStyle="cyan";
+ const info=createTrialMatrix(TRIAL_SAMPLE_PAYLOAD);
+ if(info)makeTrialMask(c,info,.60);
+ trialStyle=prior;
+}
+async function applyDesignerSettings(settings={}){
+ trialStyle="cyan";trialMode=settings.trialMode==="standard"?"standard":"inverted";
+ document.getElementById("trialInverted").classList.toggle("selected",trialMode==="inverted");
+ document.getElementById("trialStandard").classList.toggle("selected",trialMode==="standard");
+ document.querySelectorAll("[data-trial]").forEach(b=>b.classList.toggle("selected",b.dataset.trial==="cyan"));
+}
+async function renderDesignerPreview(){
+ if(!designerCode)return;
+ const payload=trialPayload();
+ const result=renderAndVerifyFoodQr(document.getElementById("designerCanvas"),payload,true);
+ const long=document.getElementById("trialLinkWarning");
+ if(long)long.textContent=result.longLink?"الرابط أطول من سعة QR Version 4 بمستوى Q. استخدم رابط تحويل أقصر؛ المعاينة الحالية شكلية فقط.":"Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح، والروابط الأقصر تعطي وحدات أكبر.";
+}
+async function openQRDesigner(code){
+ if(!code)return alert("Create or choose a QR code first.");
+ designerCode=code;currentQR=code;document.getElementById("designerOverlay").classList.add("open");
+ document.getElementById("designerAddress").textContent=trialPayload();
+ await applyDesignerSettings(getSavedQrDesign(code)||{});renderTrialThumbs();await renderDesignerPreview();
+}
+function closeQRDesigner(){document.getElementById("designerOverlay").classList.remove("open")}
+async function saveDesignerQR(){
+ if(!designerCode)return alert("Choose a QR code first.");
+ const test=renderAndVerifyFoodQr(document.getElementById("designerCanvas"),trialPayload(),true);
+ if(!test.ok)return alert(test.longLink?"الرابط طويل. استخدم رابط تحويل أقصر حتى لا يتجاوز QR Version 4.":"لم يتم الحفظ لأن رمز QR لم يجتز اختبار القراءة.");
+ const all=getAllSavedQrDesigns();all[designerCode]={trialStyle,trialMode,savedAt:new Date().toISOString()};
+ try{localStorage.setItem(QR_DESIGN_STORAGE_KEY,JSON.stringify(all));closeQRDesigner();alert("تم حفظ تصميم Electric Cyan لهذا الرمز.")}catch{alert("تعذر حفظ التصميم في هذا المتصفح.")}
+}
+async function showQR(code){
+ currentQR=code;designerCode=code;const saved=getSavedQrDesign(code);
+ if(!saved){await openQRDesigner(code);return}
+ await applyDesignerSettings(saved);
+ const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2000;
+ const test=renderAndVerifyFoodQr(canvas,trialPayload(),false);
+ const container=document.getElementById("qrcode");container.innerHTML="";container.appendChild(canvas);
+ document.getElementById("qrAddress").textContent=trialPayload();document.getElementById("qrModal").style.display="flex";
+ if(!test.ok)alert(test.longLink?"الرابط طويل؛ استخدم رابط تحويل أقصر. المعاينة شكلية فقط.":"تحذير: لم ينجح اختبار قراءة QR. لا تطبع هذا التصميم.");
+}
+async function downloadDesignerQR(){
+ if(!designerCode)return alert("Choose a QR code first.");
+ const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2000;
+ const test=renderAndVerifyFoodQr(canvas,trialPayload(),true);
+ if(!test.ok)return alert(test.longLink?"الرابط الحالي أطول من سعة QR Version 4. استخدم رابط تحويل أقصر.":"تم إيقاف التنزيل لأن رمز QR لم يجتز اختبار القراءة.");
+ const a=document.createElement("a");a.download="QROMA-"+designerCode+"-Trial-electric-cyan.png";a.href=canvas.toDataURL("image/png");a.click();
+}
+async function downloadDesignerSVG(){return downloadDesignerQR()}
+async function downloadQR(){return downloadDesignerQR()}
 restoreSession();
 
 </script>
