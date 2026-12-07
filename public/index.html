@@ -331,11 +331,11 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 .designerUpload{display:block;width:100%;padding:10px;border:1px dashed #647587;border-radius:10px;background:#1a2530;color:#dce5ed;margin-top:8px}
 .designerActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .designerHint{font-size:12px;line-height:1.5;color:#aab7c4;margin-top:10px}
-@media(max-width:760px){#designerOverlay{padding:8px}.designerShell{padding:14px;max-height:98vh}.designerGrid{grid-template-columns:1fr}.designerPreview{min-height:300px}.flowerGallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#designerOverlay{padding:8px}.designerShell{padding:14px;max-height:98vh}.designerGrid{grid-template-columns:1fr}.designerPreview{min-height:300px}.flowerGallery{grid-template-columns:repeat(2,minmax(0,1fr))}.foodGallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 
 /* QROMA food QR designer */
-.foodGallery{display:grid;grid-template-columns:1fr;gap:10px}.foodOption{margin:0!important;padding:9px!important;background:#1a2530;border:1px solid #344351;border-radius:12px;color:#fff;text-align:left}.foodOption.selected{border:2px solid #f4c542;background:#28313a}.foodOption canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:#fff}.foodOption span{display:block;font-size:13px;margin:8px 2px 2px}.scanStatus{display:block;min-height:20px;font-size:12px;font-weight:700;color:#0c7c61}.scanStatus.warning{color:#c47b18}
+.foodGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.foodOption{margin:0!important;padding:9px!important;background:#1a2530;border:1px solid #344351;border-radius:12px;color:#fff;text-align:left}.foodOption.selected{border:2px solid #f4c542;background:#28313a}.foodOption canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:8px;background:#fff}.foodOption span{display:block;font-size:13px;margin:8px 2px 2px}.scanStatus{display:block;min-height:20px;font-size:12px;font-weight:700;color:#0c7c61}.scanStatus.warning{color:#c47b18}
 </style>
 </head>
 
@@ -1759,7 +1759,7 @@ function decodeTrialCanvas(source,payload){
 }
 async function renderAndVerifyFoodQr(canvas,payload,showStatus=true){
  let result={ok:false};let used=.13;
- for(const blur of [.13,.09,.055,.025,0]){
+ for(const blur of [.06,.04,.025,.012,0]){
   trialBlur=blur;
   if(!makeTrialMask(canvas,payload,blur))break;
   result=decodeTrialCanvas(canvas,payload);
