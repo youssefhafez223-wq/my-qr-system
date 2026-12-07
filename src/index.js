@@ -81,7 +81,7 @@ export default {
         const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
 
         const response = await fetch(
-          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active&limit=1`,
+          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active&deleted_at=is.null&limit=1`,
           {
             headers: {
               apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -489,7 +489,7 @@ export default {
       if (url.pathname === "/api/qr" && request.method === "GET") {
         try {
           const response = await fetch(
-            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked&order=code.asc`,
+            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,created_at&deleted_at=is.null&order=code.asc`,
             { headers }
           );
 
@@ -543,6 +543,21 @@ export default {
         } catch (error) {
           console.error("List request failed:", error);
           return json({ error: "Could not connect to Supabase" }, 502);
+        }
+      }
+
+      // List QR codes in the 30-day recycle bin.
+      if (url.pathname === "/api/qr/trash" && request.method === "GET") {
+        try {
+          const response = await fetch(
+            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,deleted_at,expires_at&deleted_at=not.is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=deleted_at.desc`,
+            { headers }
+          );
+          if (!response.ok) return json({ error: "Could not load the recycle bin" }, 502);
+          return json(await response.json());
+        } catch (error) {
+          console.error("Load recycle bin failed:", error);
+          return json({ error: "Could not load the recycle bin" }, 502);
         }
       }
 
@@ -626,6 +641,33 @@ export default {
           return json({
             error: "Invalid data or request failed"
           }, 400);
+        }
+      }
+
+      // Restore a QR code before its 30-day retention period expires.
+      if (url.pathname.startsWith("/api/qr/") && url.pathname.endsWith("/restore") && request.method === "POST") {
+        try {
+          const code = decodeURIComponent(url.pathname.slice("/api/qr/".length, -"/restore".length));
+          if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "Invalid QR code" }, 400);
+          const now = new Date().toISOString();
+          const response = await fetch(
+            `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&deleted_at=not.is.null&expires_at=gt.${encodeURIComponent(now)}`,
+            {
+              method: "PATCH",
+              headers: { ...headers, Prefer: "return=representation" },
+              body: JSON.stringify({ deleted_at: null, expires_at: null })
+            }
+          );
+          if (!response.ok) {
+            console.error("Restore QR failed:", response.status, await response.text());
+            return json({ error: "Could not restore this QR code" }, 502);
+          }
+          const restored = await response.json();
+          if (!restored.length) return json({ error: "The 30-day period has expired or this QR is not in the recycle bin" }, 410);
+          return json({ success: true, item: restored[0] });
+        } catch (error) {
+          console.error("Restore QR failed:", error);
+          return json({ error: "Could not restore QR code" }, 400);
         }
       }
 
@@ -866,59 +908,39 @@ export default {
         }
       }
 
-      // Delete QR code
+      // Move QR code to the recycle bin for 30 days (keep scan history and code reserved).
       if (url.pathname.startsWith("/api/qr/") && request.method === "DELETE") {
         try {
-          const code = decodeURIComponent(
-            url.pathname.slice("/api/qr/".length)
+          const code = decodeURIComponent(url.pathname.slice("/api/qr/".length));
+          if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "Invalid QR code" }, 400);
+          const lockCheck = await fetch(
+            `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&deleted_at=is.null&select=is_locked&limit=1`,
+            { headers }
           );
-
-          if (!/^[a-zA-Z0-9_-]+$/.test(code)) {
-            return json({ error: "Invalid QR code" }, 400);
-          }
-
-          const lockCheck = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=is_locked&limit=1`, { headers });
           if (!lockCheck.ok) return json({ error: "Could not verify QR lock. Please retry." }, 502);
           const lockRows = await lockCheck.json();
           if (!lockRows[0]) return json({ error: "QR code not found" }, 404);
           if (lockRows[0].is_locked) return json({ error: "This QR code is locked. Unlock it before deleting." }, 423);
-
-          const baselineDelete = await fetch(`${supabaseUrl}/rest/v1/rpc/qroma_delete_scan_baseline`, {
-            method: "POST", headers, body: JSON.stringify({ target_code: code })
-          });
-          if (!baselineDelete.ok) {
-            const detail = await baselineDelete.text();
-            console.error("Delete QR baseline failed:", detail);
-            return json({ error: "Could not prepare QR deletion" }, 502);
-          }
-
-          // qr_scans.code uses ON DELETE CASCADE, so deleting the QR removes its scan history too.
+          const deletedAt = new Date();
+          const expiresAt = new Date(deletedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
           const response = await fetch(
-            `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}`,
+            `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&deleted_at=is.null`,
             {
-              method: "DELETE",
-              headers: {
-                ...headers,
-                Prefer: "return=minimal"
-              }
+              method: "PATCH",
+              headers: { ...headers, Prefer: "return=representation" },
+              body: JSON.stringify({ deleted_at: deletedAt.toISOString(), expires_at: expiresAt.toISOString() })
             }
           );
-
           if (!response.ok) {
-            const errorText = await response.text();
-
-            console.error("Supabase delete failed:", response.status, errorText);
-
-            return json({
-              error: `Could not delete QR code (${response.status}): ${errorText}`
-            }, 502);
+            console.error("Move QR to recycle bin failed:", response.status, await response.text());
+            return json({ error: "Could not move QR code to the recycle bin" }, 502);
           }
-
-          return json({ success: true });
-
+          const moved = await response.json();
+          if (!moved.length) return json({ error: "QR code not found" }, 404);
+          return json({ success: true, deleted_at: deletedAt.toISOString(), expires_at: expiresAt.toISOString() });
         } catch (error) {
-          console.error("Delete request failed:", error);
-          return json({ error: "Delete request failed" }, 400);
+          console.error("Move QR to recycle bin failed:", error);
+          return json({ error: "Could not move QR code to the recycle bin" }, 400);
         }
       }
 
@@ -926,5 +948,26 @@ export default {
     }
 
     return new Response("Not Found", { status: 404 });
+  },
+  async scheduled(controller, env) {
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error("Supabase settings are missing for recycle-bin cleanup");
+    }
+    const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
+    const response = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/qroma_purge_expired_qr_codes`,
+      {
+        method: "POST",
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`Recycle-bin cleanup failed: ${response.status} ${await response.text()}`);
+    }
   }
 };
