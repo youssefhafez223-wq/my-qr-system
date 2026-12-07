@@ -1758,7 +1758,8 @@ function trialTraceWobblyRing(ctx,cx,cy,radius,cell,seed,reverse=false){
  for(let i=0;i<=steps;i++){
   const a=(i/steps)*Math.PI*2*(reverse?-1:1);
   const q=trialNoise(cx/(cell*3)+Math.cos(a)*1.25,cy/(cell*3)+Math.sin(a)*1.25,seed);
-  const rr=radius+q*.20*cell,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
+  const organicSquare=Math.cos(4*a+.28)*.075*cell+Math.sin(3*a+.6)*.035*cell;
+  const rr=radius+q*.35*cell+organicSquare,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;
   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
  }
  ctx.closePath();
@@ -1837,7 +1838,7 @@ function renderTrialShading(canvas,maskCanvas,cell){
  const maskData=maskCanvas.getContext("2d").getImageData(0,0,size,size).data;
  const dm=trialDistanceMap(maskCanvas),out=ctx.createImageData(size,size),od=out.data;
  const edge=hexToRgb(colors.edge),core=hexToRgb(colors.core),outline=hexToRgb(colors.outline);
- const line=Math.max(1,cell*.10),fade=Math.max(1,cell*.72);
+ const line=Math.max(1,cell*.12),fade=Math.max(1,cell*.72);
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
   const i=(y*size+x)*4;if(maskData[i+3]<128)continue;
   const smallX=Math.min(dm.w-1,x>>1),smallY=Math.min(dm.h-1,y>>1);
@@ -1859,7 +1860,7 @@ function renderTrialShading(canvas,maskCanvas,cell){
   [[3.5,3.5],[n-3.5,3.5],[3.5,n-3.5]].forEach(([gx,gy])=>{
    const cx=gx*cell,cy=gy*cell,grad=ctx.createRadialGradient(cx-cell*.25,cy-cell*.28,1,cx,cy,cell*1.35);
    grad.addColorStop(0,"#243DFF");grad.addColorStop(.72,"#1D2BFF");grad.addColorStop(1,"#1420D8");
-   ctx.beginPath();ctx.arc(cx,cy,cell*1.35,0,Math.PI*2);ctx.fillStyle=grad;ctx.fill();
+   ctx.beginPath();ctx.arc(cx,cy,cell*1.45,0,Math.PI*2);ctx.fillStyle=grad;ctx.fill();
   });
  }
 }
