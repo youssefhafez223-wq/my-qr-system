@@ -937,6 +937,12 @@ async function loadTrash() {
       restore.textContent = "Restore";
       restore.onclick = () => restoreQR(item.code);
       action.appendChild(restore);
+      const remove = document.createElement("button");
+      remove.className = "danger";
+      remove.textContent = "Delete";
+      remove.title = "Permanently delete this QR code";
+      remove.onclick = () => permanentlyDeleteQR(item.code);
+      action.appendChild(remove);
       row.append(name, deleted, expires, left, action);
       list.appendChild(row);
     });
@@ -953,6 +959,17 @@ async function restoreQR(code) {
     alert("QR code restored successfully.");
   } catch (error) {
     alert(error.message);
+  }
+}
+
+async function permanentlyDeleteQR(code) {
+  if (!confirm("Permanently delete this QR code and its scan history? This cannot be undone.")) return;
+  try {
+    await api("/api/qr/" + encodeURIComponent(code) + "/permanent", "DELETE");
+    await loadTrash();
+    alert("QR code permanently deleted.");
+  } catch (error) {
+    alert(error.message || "Could not permanently delete QR code.");
   }
 }
 
