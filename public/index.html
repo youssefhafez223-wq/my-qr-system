@@ -365,6 +365,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button onclick="openScanner()">Scan QR</button>
       <button onclick="openScanStats()">Total Scans</button>
       <button onclick="openNotes()">Notes</button>
+      <button onclick="openTrash()">Recycle Bin</button>
     </div>
   </div>
 
@@ -404,6 +405,20 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
   </div>
 
 
+  </div>
+
+  <div id="trashPanel" class="panel hidden">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><h2>Recycle Bin</h2><p class="subtitle" style="margin:5px 0 0">Deleted QR codes stay here for 30 days. Restore them before the expiry date.</p></div>
+      <button class="secondary" onclick="loadTrash()">Refresh</button>
+    </div>
+    <div id="trashMessage" class="subtitle" style="margin-top:12px"></div>
+    <div style="overflow-x:auto">
+      <table class="detailTable" style="min-width:760px">
+        <thead><tr><th>QR Code</th><th>Deleted</th><th>Expires</th><th>Time left</th><th>Action</th></tr></thead>
+        <tbody id="trashList"></tbody>
+      </table>
+    </div>
   </div>
 
   <div id="shopsPanel" class="panel hidden">
@@ -553,6 +568,7 @@ let currentQR = "";
 let currentQRInstance = null;
 let stores = [];
 let qrItems = [];
+let trashItems = [];
 let currentShopDetailId = null;
 let editingQrCode = null;
 let scanStream = null;
@@ -887,9 +903,62 @@ async function setShopLock(id, isLocked) {
   } catch (e) { alert(e.message); }
 }
 
+async function openTrash() {
+  showSection("trashPanel");
+  await loadTrash();
+}
+
+async function loadTrash() {
+  const list = document.getElementById("trashList");
+  const message = document.getElementById("trashMessage");
+  list.innerHTML = "";
+  message.textContent = "Loading deleted QR codes...";
+  try {
+    trashItems = await api("/api/qr/trash");
+    if (!trashItems.length) {
+      message.textContent = "The recycle bin is empty.";
+      return;
+    }
+    message.textContent = trashItems.length + " QR code(s) waiting in the recycle bin.";
+    trashItems.forEach(item => {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      name.textContent = (item.title || item.code) + " (" + item.code + ")";
+      const deleted = document.createElement("td");
+      deleted.textContent = new Date(item.deleted_at).toLocaleString();
+      const expires = document.createElement("td");
+      expires.textContent = new Date(item.expires_at).toLocaleString();
+      const left = document.createElement("td");
+      const remaining = Math.max(0, new Date(item.expires_at).getTime() - Date.now());
+      left.textContent = Math.ceil(remaining / (24 * 60 * 60 * 1000)) + " day(s)";
+      const action = document.createElement("td");
+      const restore = document.createElement("button");
+      restore.className = "success";
+      restore.textContent = "Restore";
+      restore.onclick = () => restoreQR(item.code);
+      action.appendChild(restore);
+      row.append(name, deleted, expires, left, action);
+      list.appendChild(row);
+    });
+  } catch (error) {
+    message.textContent = error.message || "Could not load the recycle bin.";
+  }
+}
+
+async function restoreQR(code) {
+  if (!confirm("Restore this QR code and make its original link active again?")) return;
+  try {
+    await api("/api/qr/" + encodeURIComponent(code) + "/restore", "POST", {});
+    await Promise.all([loadQR(), loadTrash()]);
+    alert("QR code restored successfully.");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 async function deleteQR(code) {
 
-  if (!confirm("Permanently delete this QR code AND all of its scan history? This cannot be undone.")) return;
+  if (!confirm("Move this QR code to the Recycle Bin? It will be kept for 30 days, and you can restore it during that time.")) return;
 
   try {
 
@@ -1304,7 +1373,7 @@ function compareNamesDescending(a, b) {
 }
 
 function showSection(section) {
-  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel"].forEach(id => {
+  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel", "trashPanel"].forEach(id => {
     document.getElementById(id).classList.toggle("hidden", id !== section);
   });
   if (section !== "scannerPanel") stopScanner();
