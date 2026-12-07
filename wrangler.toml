@@ -29,3 +29,6 @@ class_name = "LoginRateLimiter"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LoginRateLimiter"]
+
+[triggers]
+crons = ["0 * * * *"]
