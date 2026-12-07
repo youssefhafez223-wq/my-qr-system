@@ -154,6 +154,18 @@ th {
   height: auto;
 }
 
+.qrDownloadActions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.qrDownloadActions button {
+  margin: 0;
+}
+
 @media(max-width:650px) {
   body {
     padding: 12px;
@@ -474,9 +486,14 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       style="font-size:12px;overflow-wrap:anywhere"
     ></p>
 
-    <button class="primary" onclick="downloadQR()">
-      Download PNG
-    </button>
+    <div class="qrDownloadActions">
+      <button class="primary" onclick="downloadQR()">
+        Download PNG
+      </button>
+      <button class="secondary" onclick="downloadTransparentQR()">
+        Download QR Code
+      </button>
+    </div>
 
     <button class="secondary" onclick="closeQR()">
       Close
@@ -533,6 +550,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 
 let token = localStorage.getItem("qroma_admin_token") || "";
 let currentQR = "";
+let currentQRInstance = null;
 let stores = [];
 let qrItems = [];
 let currentShopDetailId = null;
@@ -1578,7 +1596,7 @@ function showQR(code) {
 
   document.getElementById("qrAddress").textContent = address;
 
-  new QRCode(container, {
+  currentQRInstance = new QRCode(container, {
     text: address,
     width: 1200,
     height: 1200,
@@ -1636,6 +1654,47 @@ function downloadQR() {
 
   link.href = outputCanvas.toDataURL("image/png");
 
+  link.click();
+}
+
+/* TRANSPARENT HIGH-RESOLUTION QR PNG
+   Keeps both dark and light QR modules opaque, while the outside
+   quiet zone stays transparent for placement on a light surface. */
+function downloadTransparentQR() {
+  const qrModel = currentQRInstance && currentQRInstance._oQRCode;
+
+  if (!qrModel || typeof qrModel.getModuleCount !== "function" || typeof qrModel.isDark !== "function") {
+    return alert("QR is not ready yet. Please generate it again.");
+  }
+
+  const moduleCount = qrModel.getModuleCount();
+  const quietZone = 4;
+  const modulePixels = Math.max(8, Math.floor(3000 / (moduleCount + quietZone * 2)));
+  const outputSize = (moduleCount + quietZone * 2) * modulePixels;
+  const outputCanvas = document.createElement("canvas");
+  outputCanvas.width = outputSize;
+  outputCanvas.height = outputSize;
+
+  const context = outputCanvas.getContext("2d");
+  if (!context) return alert("Could not prepare the transparent QR image.");
+
+  // Canvas is transparent by default. Draw each QR module as a crisp,
+  // opaque black or white square; leave only the outer quiet zone transparent.
+  for (let row = 0; row < moduleCount; row++) {
+    for (let col = 0; col < moduleCount; col++) {
+      context.fillStyle = qrModel.isDark(row, col) ? "#000000" : "#ffffff";
+      context.fillRect(
+        (col + quietZone) * modulePixels,
+        (row + quietZone) * modulePixels,
+        modulePixels,
+        modulePixels
+      );
+    }
+  }
+
+  const link = document.createElement("a");
+  link.download = "QROMA-" + currentQR + "-transparent.png";
+  link.href = outputCanvas.toDataURL("image/png");
   link.click();
 }
 
