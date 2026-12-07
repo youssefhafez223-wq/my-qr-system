@@ -1720,7 +1720,7 @@ const TRIAL_PALETTES={
  emerald:{ink:"#EAF5EC",bg:"#0E7A4F",glow:"#EAF5EC"}
 };
 let designerCode="",trialStyle="cyan",trialMode="inverted";
-const TRIAL_SAMPLE_PAYLOAD="QROMA-TRIAL-01";
+const TRIAL_SAMPLE_PAYLOAD="QROMA-TRIAL-CYAN-01";
 function getAllSavedQrDesigns(){try{return JSON.parse(localStorage.getItem(QR_DESIGN_STORAGE_KEY)||"{}")}catch{return {}}}
 function getSavedQrDesign(code){return getAllSavedQrDesigns()[code]||null}
 function trialColors(){
@@ -1927,7 +1927,7 @@ async function renderDesignerPreview(){
  const payload=trialPayload();
  const result=renderAndVerifyFoodQr(document.getElementById("designerCanvas"),payload,true);
  const long=document.getElementById("trialLinkWarning");
- if(long&&!result.longLink)long.textContent=payload.length>40?"رابطك قريب من حد السعة؛ الروابط الأقصر تعطي وحدات أكبر. Standard هو الأكثر أماناً للمسح.":"الرابط مناسب مبدئياً. Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح.";
+ if(long)long.textContent=result.longLink?"الرابط أطول من سعة QR Version 4 بمستوى Q. استخدم رابط تحويل أقصر؛ المعاينة الحالية شكلية فقط.":"Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح، والروابط الأقصر تعطي وحدات أكبر.";
 }
 async function openQRDesigner(code){
  if(!code)return alert("Create or choose a QR code first.");
@@ -1961,6 +1961,7 @@ async function downloadDesignerQR(){
  const a=document.createElement("a");a.download="QROMA-"+designerCode+"-Trial-electric-cyan.png";a.href=canvas.toDataURL("image/png");a.click();
 }
 async function downloadDesignerSVG(){return downloadDesignerQR()}
+async function downloadQR(){return downloadDesignerQR()}
 restoreSession();
 
 </script>
