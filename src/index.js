@@ -953,7 +953,7 @@ export default {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error("Supabase settings are missing for recycle-bin cleanup");
     }
-    const supabaseUrl = env.SUPABASE_URL.replace(/\\/+$/, "");
+    const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
     const response = await fetch(
       `${supabaseUrl}/rest/v1/qr_codes?deleted_at=not.is.null&expires_at=lte.${encodeURIComponent(new Date().toISOString())}`,
       {
