@@ -518,32 +518,31 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
 <div id="designerOverlay" role="dialog" aria-modal="true" aria-labelledby="designerHeading">
   <div class="designerShell">
     <div class="designerHead">
-      <div><h2 id="designerHeading">QROMA Design Studio</h2><p class="subtitle" style="margin:5px 0 0">Choose a food style and customize your QR code.</p></div>
+      <div><h2 id="designerHeading">QROMA Design Studio</h2><p class="subtitle" style="margin:5px 0 0">Choose a Trial liquid QR style and customize its appearance.</p></div>
       <button class="secondary" onclick="closeQRDesigner()">Close</button>
     </div>
     <div class="designerGrid">
       <div class="designerPreview">
-        <canvas id="designerCanvas" width="1500" height="1500" aria-label="QR design preview"></canvas>
+        <canvas id="designerCanvas" width="2000" height="2000" aria-label="QR design preview"></canvas>
         <small id="designerAddress"></small><small id="designerScanStatus" class="scanStatus">Preparing scan test…</small>
       </div>
-      <div class="designerControls">
-        <h3>Food style</h3><div class="foodGallery"><button class="foodOption selected" data-food="sushi-maki" onclick="selectFoodStyle('sushi-maki')"><canvas id="sushiStyleThumb" width="320" height="320" aria-label="Sushi maki QR preview"></canvas><span>1. Sushi Maki</span></button></div><h3>QR pattern</h3>
-        <div class="designerChoiceRow" id="designerPatternChoices">
-          <button class="designerChoice selected" data-pattern="organic" onclick="setDesignerOption('pattern','organic',this)">Organic</button>
-          <button class="designerChoice" data-pattern="square" onclick="setDesignerOption('pattern','square',this)">Square</button>
-          <button class="designerChoice" data-pattern="dot" onclick="setDesignerOption('pattern','dot',this)">Dot</button>
+      <div class="designerControls" dir="rtl">
+        <h3>Trial — Liquid QR</h3>
+        <div class="foodGallery" id="trialStyleGallery">
+          <button class="foodOption selected" data-trial="navy" onclick="selectTrialStyle('navy')"><canvas id="trialNavyThumb" width="220" height="220"></canvas><span>1. Royal Navy</span></button>
+          <button class="foodOption" data-trial="cyan" onclick="selectTrialStyle('cyan')"><canvas id="trialCyanThumb" width="220" height="220"></canvas><span>2. Electric Cyan</span></button>
+          <button class="foodOption" data-trial="emerald" onclick="selectTrialStyle('emerald')"><canvas id="trialEmeraldThumb" width="220" height="220"></canvas><span>3. Emerald</span></button>
         </div>
-        <h3>Finder shape</h3>
-        <div class="designerChoiceRow" id="designerFinderChoices">
-          <button class="designerChoice selected" data-finder="rounded" onclick="setDesignerOption('finder','rounded',this)">Rounded Square</button>
-          <button class="designerChoice" data-finder="square" onclick="setDesignerOption('finder','square',this)">Square</button>
-          <button class="designerChoice" data-finder="circle" onclick="setDesignerOption('finder','circle',this)">Circle</button>
+        <h3>طريقة العرض</h3>
+        <div class="designerChoiceRow">
+          <button id="trialInverted" class="designerChoice selected" onclick="setTrialMode('inverted')">Inverted (مثل المعاينة)</button>
+          <button id="trialStandard" class="designerChoice" onclick="setTrialMode('standard')">Standard (الأكثر أماناً)</button>
         </div>
-        <h3>Background</h3><div class="designerColorRow"><label>Background <input id="designerBgColor" type="color" value="#ffffff" onchange="renderDesignerPreview()"></label></div><p class="designerHint">A real QR is generated from the selected code URL. Sushi pieces form the dark modules and the background stays light. The preview is tested with jsQR before saving.</p>
+        <p class="designerHint" id="trialLinkWarning">الروابط القصيرة تعطي شكلاً أنظف وفرصة قراءة أفضل. وضع Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح.</p>
+        <small id="trialScanStatus" class="scanStatus" aria-live="polite">جارٍ تجهيز اختبار القراءة…</small>
         <div class="designerActions">
-          <button class="primary" onclick="downloadDesignerQR('full')">Download PNG</button>
-          <button class="secondary" onclick="downloadDesignerSVG()">Download SVG</button>
-          <button class="success" onclick="saveDesignerQR()">Done</button>
+          <button class="primary" onclick="downloadDesignerQR()">تنزيل PNG بدقة 2000px</button>
+          <button class="success" onclick="saveDesignerQR()">تم</button>
         </div>
       </div>
     </div>
@@ -1708,73 +1707,120 @@ function downloadQR() {
 }
 
 
-/* QROMA FOOD QR DESIGNER — the sushi asset is a visual module, never a QR image. */
-const SUSHI_IMAGE_SRC = "data:image/webp;base64,UklGRlYJAABXRUJQVlA4WAoAAAAQAAAAPwAAPwAAQUxQSMYCAAABoHRru2k7ntC71rdj22VXxU6vbLupnm00bdu2bdu2zThZ3/e9hYO914qICUCdsQKAfhN3OPyU62695cbTj9p16iAAqCKyjAJg0kF3fraUHS7/6v6jZkVAYnNBgLH7v2Qk6aatnf9/++hVAAkNCbDyGb+RTGrODt00kVxw+URAmgiCISf+Rao56zQll1w0DjHUFoHtPyXVWbsr+eNegNQk6HMemZyNeiJvGg6pRbDyizRj4678eBqqGgSzvmFilol/bQHpSrD+fCozVeruqLoQzJxPZbbmtjWqjiJW+pbKjM3nz0DsIMTer1CZtfHLESG2E5zPxMwT7wkSWgm2ZmL2iftAWoQ46Eu3/Mz+XinE/wlOorJA5Y34XwwrLDAvgWYzIYDgTCqLVN6BiIhRf7qX4a4TIRX2p7LQxNNRhfiKF2P8th+wXnIvhcZNgYOYWGziWcCd1HKMr4R+n9HKcf654sSl9HLo3HwHOgs2HnwYrSTlhadSy7rturKMz95a2iu3lPbyjaW9cHpZyjuOKu3SXellHTF1Ob0g5zaDvqKV41ywOh6glmN8S3A0UznJLwJmuJdj3A6heo9WivOXwahwNLWUxIshESsuci/EOQcCwZXUMpSPhwhErL3MvAjjBhAAgkuoJSgfQgSAGEb/apaf69KJrSDYgym/xBMgaC24lSk35fM9JbQJYein1LyMv62KiPYRU/+m5eSaNoOgU8Hm5paPK/dChc4r7G60XMx5MCp0K9hmPlMeSt0bgu4rzPqc6s154q9bQFBnhdF3kdqUks+sgQr1CrDvH3T1BtS45IQeENQdAla9zslk9bg6ed8UIKJBAebeqqQl887ckpF8eBNAAhqNEZhy2lck6abWUs1J8seL5gEhovEYgf6bnvnKn+x4/psXbj8UCIIsYwUAK21+8IW3PffKyy/ccekR26weAYigTlZQOCBqBgAAEBoAnQEqQABAAD6BMpFIJSMhoTn9iqigEAlsALXMM1CDQH83uTJqoXW3j55H0J7yRvMP+EtL3cN+A8EfFj7ijw0qeIffX76U8pwF7T32Wrj3u1u3wb2BPzJ6rf99/5vLd9T+wJ/Lf6n/v+Av/YVzp+UCVp7nViDh+aLS9FpkcFQ8PWGNe1xP+/fknYZSMJvdezBxCKrN7IHioAWZYjEcN4kyLXJp9axknBrybWoC7qJY93WZnjmiL+C7LWTur+LObF7GT6sfoi9N6455GSozb7Pj1BdB1G5aAAD+/3wuTT95cvD28D9X6WKX/uHf+ZJHee/rGmUj7blyjcDSp3VDF1V6WpPfZa4Wv2+62J/tz/iddP1yKd3XY7xV8tcLpPKM2i7Rr0+wz7dvy0/5Nvkvtn4cy+9+feyfdUsPD+/y5N5yvVaDfZVABl0iuo2TB3jueWiYwIv78quAYCT8nQhqKmhjc5Tp8VVgDxHSWpdSxfNjY4w9niJkwFXdU7PO9WZUpJ0hmPe+Hj2Q6g3E8O0wfmVCGRh6mvmjMXE5OOlFVsHAhNs+Iw73keKYPD7N80xIOMpEJcNeSeHxon0kGy9YnppIxr+0BehldSVB/8ANwjrTrEDlqYwW4eF+8VKungzVYipK3c1DKxLUfINEksXfOA8A52DSNlzkWxb/a8dJKlACuZLKM0apQ0KyWcfTBv5Hsox13veEJ2HZDpLvVthS1KKP2TUBM4sEyiaMlujxWKu//XhMlkJsrQJaVe2n8b83Vrdsoxty0isdoNaTi0eXmNtc9wglhaZZLBSeV38aEWNfFbkunpctZT6icuw62sPG9BJqDn8xzUQg+UDJ/bPERt9FrsAG61C3m9wBC7iQ/tpu6H7tq3s/czmW7m6A88ExP8NERzbdHrMOObcDZyKMBH3p9nQ6k1t5yvaS+DtBOKKU4ZIwPZq6xa7D9bB66YsxyPsLRxGhjkpC5hWTC5xtMt9rY0aHBc0Y1WaT5T7XLvVfdKvC2DKfR8+8TRwGfTrb3Uj8apbw5Ng/3b53NsUgxk+R3tV5oMN+H8cqdrdrH7n7OMnaAFRsCgT5VS4s8jV8IHXma40iwFeGYr/IsvKKVYOmiSUM2CWYFbekcm1dANPoGtyfNw3kXMi/3jxoumym8uJAwH1dzFw8F9yX8Y+f8KLwXXTEg8bqNbM5QZ7xPaxvMfwSJaIIyoy0YL8frWT3QYs1LCu/06n+LBxPH5UqpOsAc2+Umf7SRMJhZqIoq+ZacaXwFQTJ8LQrvE0IWD0k/QdfUqcP5bCFlF2xxN0J3ubcJOaI7XoE6H6NFAjiRdeUnMH/a35UzhTEEQkhuLy0Itz0OT0mrwcQod/N5Px9FIibL/KXlhL4Y6RkVO93tmaEhzSdcXyMhGKGJ+E1EmcAZWxpMNLkIW+IPiim8AcHvghVxDZNvTAvF3rB8X/mCjcvTcS0DvrKt4vycUp2cYiqi1Bv2mqEQDmQtjoNBUucdC77Q6bGvmTDt8PPnAA4TCR8ez+vRbWbtYnxOqNrvEg8o2DUle0wS4PHMgaAncvLSJrc/0m4DWFAb/DAEm9/z0muWCIgbh7DqZicn6lsWzFaVZEYdF+YCOdcS2xn3FZtE7uoaUQ40I1c9PAsw5DxZzADMSijl1+4iRKBt3QKztbEOlUTc3teqzx1SbzIEwG7oCNu40oLanxpge5DDmGx4QhoK05agMUNTtTFbul0vVtlG8Pm/2x2nPqsjH+5NqIfnu2RKvzNmOEXgofcRFNl1rBKoCefKJe7+taZ/3p6dx718j8t1WV68MDANCNCNnDaOjgBC3SqmN/g9l+XIfb476EeuN+brXDC/rXnt80G/aWnc/Up6aNLaXz7Ja2a+oiMFfGDSHIgeriGkoU8DVHoEt4CePcmYeHSjGWtAuYU3Vg2DCkSTDbHPBVACS9a+v0MgpFnnqvMjANNYwDVdbCn5D/rpMznI3GMbK3/ijCt5jeVWzhU8NVNza9t07EjBht8oPsN+YcxxztvcHZpRzrOuhzcfMpPFhtczCCsVLvug3pPE47vAjtaXG6tEuir8WmR2ZaxReu1hUTyikMxzOqbU/UHiC9d45KwN1FLg066+UuuaxKwt9SG2TUEotDyi6AzievLnaGZ5KQV9Iy8WQGxEdd28a1zA0GfWMWtRheo1hsVWAGpdpgtu6wAAA==";
-const QR_DESIGN_STORAGE_KEY = "qroma_qr_designs_v2";
-let designerCode = ""; let designerFood = "sushi-maki"; let designerPattern = "organic"; let designerFinder = "rounded"; let sushiImage = null;
+/* QROMA TRIAL — organic liquid QR styles. Existing dashboard and legacy flower artwork are kept separate. */
+const QR_DESIGN_STORAGE_KEY="qroma_qr_designs_v2";
+const TRIAL_PALETTES={
+ navy:{ink:"#F3EBD3",bg:"#0B1B6B",glow:"#F3EBD3"},
+ cyan:{ink:"#D8FBFF",bg:"#0A1AA8",glow:"#00B4FF"},
+ emerald:{ink:"#EAF5EC",bg:"#0E7A4F",glow:"#EAF5EC"}
+};
+let designerCode="",trialStyle="navy",trialMode="inverted",trialBlur=.13;
 function getAllSavedQrDesigns(){try{return JSON.parse(localStorage.getItem(QR_DESIGN_STORAGE_KEY)||"{}")}catch{return {}}}
 function getSavedQrDesign(code){return getAllSavedQrDesigns()[code]||null}
-function loadFoodAsset(){return Promise.resolve(true)}
-async function applyDesignerSettings(settings={}){designerFood=settings.food==="sushi-maki"?"sushi-maki":"sushi-maki";designerPattern=["organic","square","dot"].includes(settings.pattern)?settings.pattern:"organic";designerFinder=["rounded","square","circle"].includes(settings.finder)?settings.finder:"rounded";document.getElementById("designerBgColor").value=settings.bgColor||"#ffffff";document.querySelectorAll("#designerPatternChoices button").forEach(b=>b.classList.toggle("selected",b.dataset.pattern===designerPattern));document.querySelectorAll("#designerFinderChoices button").forEach(b=>b.classList.toggle("selected",b.dataset.finder===designerFinder));document.querySelectorAll(".foodOption").forEach(b=>b.classList.toggle("selected",b.dataset.food===designerFood));await loadFoodAsset()}
-function traceFoodCell(ctx,x,y,cell,shapeOverride=null){const shape=shapeOverride||designerPattern;ctx.beginPath();if(shape==="dot"){ctx.arc(x+cell/2,y+cell/2,cell*.49,0,Math.PI*2)}else if(shape==="square"){ctx.rect(x+cell*.015,y+cell*.015,cell*.97,cell*.97)}else{const i=cell*.015;ctx.roundRect(x+i,y+i,cell-2*i,cell-2*i,cell*.22)}}
-function drawSushiModule(ctx,x,y,cell,safeMode,shapeOverride=null){
-  const shape=shapeOverride||designerPattern;
-  const cx=x+cell/2,cy=y+cell/2;
-  ctx.save();
-  traceFoodCell(ctx,x,y,cell,shape);
-  ctx.fillStyle="#07120f";
-  ctx.fill();
-  // A recognizable top-view maki roll: dark nori edge, rice ring and salmon/avocado filling.
-  // The dark module remains the dominant silhouette; the artwork is drawn inside it.
-  const r=cell*(safeMode?.31:.34);
-  ctx.beginPath();ctx.arc(cx,cy,r*1.42,0,Math.PI*2);ctx.fillStyle="#03100d";ctx.fill();
-  ctx.beginPath();ctx.arc(cx,cy,r*1.18,0,Math.PI*2);ctx.fillStyle="#f4eee0";ctx.fill();
-  ctx.beginPath();ctx.arc(cx,cy,r*.78,0,Math.PI*2);ctx.fillStyle="#f28a52";ctx.fill();
-  ctx.beginPath();ctx.ellipse(cx-r*.23,cy+r*.08,r*.30,r*.43,-.35,0,Math.PI*2);ctx.fillStyle="#f7b65f";ctx.fill();
-  ctx.beginPath();ctx.ellipse(cx+r*.25,cy-r*.14,r*.22,r*.34,.55,0,Math.PI*2);ctx.fillStyle="#76a96b";ctx.fill();
-  ctx.beginPath();ctx.arc(cx+r*.05,cy+r*.28,r*.13,0,Math.PI*2);ctx.fillStyle="#e9d9b8";ctx.fill();
-  // Tiny dark sesame marks add detail without crossing the module boundary.
-  ctx.fillStyle="#263b2e";
-  for(const [dx,dy] of [[-.22,-.18],[.20,.18],[-.08,.27]]){ctx.beginPath();ctx.arc(cx+dx*cell,cy+dy*cell,Math.max(1,cell*.025),0,Math.PI*2);ctx.fill()}
-  ctx.restore();
+function trialColors(){const p=TRIAL_PALETTES[trialStyle]||TRIAL_PALETTES.navy;return trialMode==="standard"?{ink:p.bg,bg:p.ink,glow:p.bg}:p}
+function makeTrialMask(canvas,payload,blurScale){
+ if(!canvas||!window.QRCode)return false;
+ const holder=document.createElement("div");
+ new QRCode(holder,{text:payload,width:1000,height:1000,correctLevel:QRCode.CorrectLevel.H});
+ const qr=holder.querySelector("canvas")||holder.querySelector("img");
+ let matrix=qr&&qr._oQRCode;
+ if(!matrix){const instance=holder._oQRCode;matrix=instance}
+ if(!matrix||typeof matrix.getModuleCount!=="function"||typeof matrix.isDark!=="function")return false;
+ const n=matrix.getModuleCount(),size=canvas.width,cell=size/n;
+ const mask=document.createElement("canvas");mask.width=size;mask.height=size;
+ const mctx=mask.getContext("2d",{willReadFrequently:true});mctx.fillStyle="#000";mctx.fillRect(0,0,size,size);mctx.fillStyle="#fff";
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(matrix.isDark(r,c)){
+   mctx.beginPath();mctx.arc((c+.5)*cell,(r+.5)*cell,cell*.66,0,Math.PI*2);mctx.fill();
+ }
+ const blurCanvas=document.createElement("canvas");blurCanvas.width=size;blurCanvas.height=size;
+ const bctx=blurCanvas.getContext("2d",{willReadFrequently:true});
+ bctx.fillStyle="#000";bctx.fillRect(0,0,size,size);bctx.filter="blur("+Math.max(.2,cell*blurScale)+"px)";bctx.drawImage(mask,0,0);bctx.filter="none";
+ const im=bctx.getImageData(0,0,size,size),d=im.data;
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const i=(y*size+x)*4;const noise=(((x*17+y*31+(x*y)%23)%11)-5)*.55;
+   const v=d[i]+noise,inside=v>128;
+   d[i]=d[i+1]=d[i+2]=inside?255:0;d[i+3]=255;
+ }
+ bctx.putImageData(im,0,0);
+ const colors=trialColors(),ctx=canvas.getContext("2d",{willReadFrequently:true});
+ ctx.clearRect(0,0,size,size);ctx.fillStyle=colors.bg;ctx.fillRect(0,0,size,size);
+ // Subtle glow, then hard binary liquid mask for scan-critical edges.
+ ctx.save();ctx.shadowColor=colors.glow;ctx.shadowBlur=trialStyle==="cyan"?Math.max(1,cell*.12):Math.max(.2,cell*.035);
+ ctx.drawImage(blurCanvas,0,0);ctx.restore();
+ const out=bctx.getImageData(0,0,size,size),od=out.data;
+ // Repaint thresholded mask as clean, connected liquid ink.
+ for(let i=0;i<od.length;i+=4)if(od[i]>128){const x=((i/4)%size),y=Math.floor((i/4)/size);ctx.fillStyle=colors.ink;ctx.fillRect(x,y,1,1)}
+ // Very restrained embossed edge and glossy highlight; mask remains binary at its core.
+ ctx.save();ctx.globalCompositeOperation="source-atop";ctx.globalAlpha=.12;
+ const grad=ctx.createLinearGradient(0,0,size,size);grad.addColorStop(0,"#ffffff");grad.addColorStop(.42,"#ffffff00");grad.addColorStop(1,"#000000");
+ ctx.fillStyle=grad;ctx.fillRect(0,0,size,size);ctx.restore();
+ return true;
 }
-function drawFoodQr(canvas,payload,safeMode=false){
-  if(!canvas||!window.QRCode)return false;
-  const holder=document.createElement("div");
-  const qr=new QRCode(holder,{text:payload,width:1000,height:1000,correctLevel:QRCode.CorrectLevel.H});
-  const matrix=qr._oQRCode;
-  if(!matrix||typeof matrix.getModuleCount!=="function"||typeof matrix.isDark!=="function")return false;
-  const count=matrix.getModuleCount();
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  const bg=document.getElementById("designerBgColor")?.value||"#ffffff";
-  const size=canvas.width,cell=size/(count+8),quiet=cell*4;
-  ctx.clearRect(0,0,size,size);ctx.fillStyle=bg;ctx.fillRect(0,0,size,size);
-  for(let row=0;row<count;row++)for(let col=0;col<count;col++){
-    if(!matrix.isDark(row,col))continue;
-    const x=quiet+col*cell,y=quiet+row*cell;
-    const inFinder=(col<7&&row<7)||(col>=count-7&&row<7)||(col<7&&row>=count-7);
-    if(inFinder){
-      // Preserve the exact QR finder modules as solid square cells.
-      ctx.fillStyle="#07120f";ctx.fillRect(x,y,cell+.15,cell+.15);
-    }else{
-      drawSushiModule(ctx,x,y,cell,safeMode);
-    }
-  }
-  return true;
+function trialPayload(){return location.origin+"/r/"+encodeURIComponent(designerCode)}
+function decodeTrialCanvas(source,payload){
+ if(typeof window.jsQR!=="function")return {ok:false,unavailable:true};
+ const run=(w,h,blur)=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(source,0,0,w,h);if(blur){const t=document.createElement("canvas");t.width=w;t.height=h;t.getContext("2d").filter="blur(0.35px)";const z=t.getContext("2d");z.filter="blur(0.35px)";z.drawImage(c,0,0);x.clearRect(0,0,w,h);x.drawImage(t,0,0)}const id=x.getImageData(0,0,w,h);const found=jsQR(id.data,w,h,{inversionAttempts:"attemptBoth"});return !!found&&found.data===payload};
+ return {ok:run(source.width,source.height,false)&&run(300,300,true)};
 }
-function testFoodQr(canvas,payload){if(typeof window.jsQR!=="function")return {ok:false,unavailable:true};try{const ctx=canvas.getContext("2d",{willReadFrequently:true});const data=ctx.getImageData(0,0,canvas.width,canvas.height);const decoded=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"dontInvert"});return {ok:!!decoded&&decoded.data===payload,decoded:decoded?.data||""}}catch{return {ok:false,error:true}}}
-async function renderAndVerifyFoodQr(canvas,payload,showStatus=true){const loaded=await loadFoodAsset();if(!loaded||!drawFoodQr(canvas,payload,false)){const status=document.getElementById("designerScanStatus");if(showStatus&&status){status.textContent="The vector sushi design could not be rendered. The QR has not been verified.";status.classList.add("warning")}return {ok:false,unavailable:true}}let result=testFoodQr(canvas,payload),mode="detailed",finderAdjusted=false;if(!result.ok&&!result.unavailable){designerFinder="square";document.querySelectorAll("#designerFinderChoices button").forEach(b=>b.classList.toggle("selected",b.dataset.finder==="square"));drawFoodQr(canvas,payload,true);result=testFoodQr(canvas,payload);mode="scan-safe";finderAdjusted=true}if(showStatus){const status=document.getElementById("designerScanStatus");if(status){status.textContent=result.ok?(finderAdjusted?"✓ jsQR passed. Finder automatically changed to Square for scan reliability.":"✓ jsQR scan test passed ("+mode+")."):result.unavailable?"Scan test library is unavailable. The design has not been verified.":"⚠ jsQR could not read this design. Do not print it yet.";status.classList.toggle("warning",!result.ok)}}return {...result,mode,finderAdjusted}}
-function renderDesignerQR(targetCanvas=document.getElementById("designerCanvas"),transparent=false,safeMode=false){if(!designerCode||!targetCanvas)return targetCanvas;drawFoodQr(targetCanvas,location.origin+"/r/"+encodeURIComponent(designerCode),safeMode);return targetCanvas}
-async function renderDesignerPreview(){if(!designerCode)return;await renderAndVerifyFoodQr(document.getElementById("designerCanvas"),location.origin+"/r/"+encodeURIComponent(designerCode),true)}
-function renderSushiThumbnail(){const thumb=document.getElementById("sushiStyleThumb");if(!thumb||!window.QRCode)return;drawFoodQr(thumb,"https://qroma.example/sushi-preview",true)}
-async function openQRDesigner(code){if(!code)return alert("Create or choose a QR code first.");designerCode=code;currentQR=code;document.getElementById("designerOverlay").classList.add("open");document.getElementById("designerAddress").textContent=location.origin+"/r/"+encodeURIComponent(code);await applyDesignerSettings(getSavedQrDesign(code)||{});renderSushiThumbnail();await renderDesignerPreview()}
+async function renderAndVerifyFoodQr(canvas,payload,showStatus=true){
+ let result={ok:false};let used=.13;
+ for(const blur of [.13,.09,.055,.025,0]){
+  trialBlur=blur;
+  if(!makeTrialMask(canvas,payload,blur))break;
+  result=decodeTrialCanvas(canvas,payload);
+  if(result.ok){used=blur;break}
+ }
+ const status=document.getElementById("trialScanStatus")||document.getElementById("designerScanStatus");
+ if(showStatus&&status){status.textContent=result.ok?"✓ اجتاز اختبار jsQR بالحجم الكامل و300px مع تمويه خفيف.":"⚠ لم ينجح اختبار القراءة. تم إيقاف التنزيل؛ جرّب رابطاً أقصر أو وضع Standard.";status.classList.toggle("warning",!result.ok)}
+ return {...result,blur:used};
+}
+function selectTrialStyle(style){trialStyle=style;document.querySelectorAll("[data-trial]").forEach(b=>b.classList.toggle("selected",b.dataset.trial===style));renderDesignerPreview()}
+function setTrialMode(mode){trialMode=mode;document.getElementById("trialInverted").classList.toggle("selected",mode==="inverted");document.getElementById("trialStandard").classList.toggle("selected",mode==="standard");renderDesignerPreview()}
+async function renderDesignerPreview(){
+ if(!designerCode)return;
+ const payload=trialPayload(),main=document.getElementById("designerCanvas");
+ await renderAndVerifyFoodQr(main,payload,true);
+ const long=document.getElementById("trialLinkWarning");
+ if(long)long.textContent=payload.length>90?"تنبيه: الرابط طويل؛ الروابط الأقصر تعطي شكلاً أنظف وفرصة قراءة أفضل. Standard هو الأكثر أماناً للمسح.":"الروابط القصيرة تعطي شكلاً أنظف وفرصة قراءة أفضل. Standard (حبر داكن على خلفية فاتحة) هو الأكثر أماناً للمسح.";
+}
+function renderTrialThumbs(){
+ for(const [name,id] of [["navy","trialNavyThumb"],["cyan","trialCyanThumb"],["emerald","trialEmeraldThumb"]]){
+  const c=document.getElementById(id);if(!c)continue;const prior=trialStyle;trialStyle=name;makeTrialMask(c,"https://qroma.example/"+name,.13);trialStyle=prior;
+ }
+}
+async function applyDesignerSettings(settings={}){trialStyle=["navy","cyan","emerald"].includes(settings.trialStyle)?settings.trialStyle:"navy";trialMode=settings.trialMode==="standard"?"standard":"inverted";document.getElementById("trialInverted").classList.toggle("selected",trialMode==="inverted");document.getElementById("trialStandard").classList.toggle("selected",trialMode==="standard");document.querySelectorAll("[data-trial]").forEach(b=>b.classList.toggle("selected",b.dataset.trial===trialStyle));}
+async function openQRDesigner(code){
+ if(!code)return alert("Create or choose a QR code first.");
+ designerCode=code;currentQR=code;document.getElementById("designerOverlay").classList.add("open");
+ document.getElementById("designerAddress").textContent=trialPayload();
+ await applyDesignerSettings(getSavedQrDesign(code)||{});renderTrialThumbs();await renderDesignerPreview();
+}
 function closeQRDesigner(){document.getElementById("designerOverlay").classList.remove("open")}
-function selectFoodStyle(name){designerFood="sushi-maki";document.querySelectorAll(".foodOption").forEach(b=>b.classList.toggle("selected",b.dataset.food===designerFood));renderDesignerPreview()}
-function setDesignerOption(type,value,button){if(type==="pattern")designerPattern=value;if(type==="finder")designerFinder=value;button.parentElement.querySelectorAll("button").forEach(b=>b.classList.toggle("selected",b===button));renderDesignerPreview()}
-async function saveDesignerQR(){if(!designerCode)return alert("Choose a QR code first.");const address=location.origin+"/r/"+encodeURIComponent(designerCode);const test=await renderAndVerifyFoodQr(document.getElementById("designerCanvas"),address,true);if(!test.ok)return alert("The sushi design did not pass the scan test, so it was not saved. Try Square pattern.");const designs=getAllSavedQrDesigns();designs[designerCode]={food:designerFood,pattern:designerPattern,finder:designerFinder,bgColor:document.getElementById("designerBgColor").value,savedAt:new Date().toISOString()};try{localStorage.setItem(QR_DESIGN_STORAGE_KEY,JSON.stringify(designs));closeQRDesigner();alert("Sushi design saved for this QR code. Tap Generate QR Code in the same row to view it.")}catch{alert("Could not save this design in this browser. Check available browser storage.")}}
-async function showQR(code){currentQR=code;const saved=getSavedQrDesign(code);if(!saved){await openQRDesigner(code);alert("Choose Sushi Maki and tap Done. Then tap Generate QR Code in this QR row.");return}designerCode=code;await applyDesignerSettings(saved);const canvas=document.createElement("canvas");canvas.width=2048;canvas.height=2048;const address=location.origin+"/r/"+encodeURIComponent(code);const test=await renderAndVerifyFoodQr(canvas,address,false);const container=document.getElementById("qrcode");container.innerHTML="";container.appendChild(canvas);document.getElementById("qrAddress").textContent=address;document.getElementById("qrModal").style.display="flex";if(!test.ok)alert("Warning: jsQR could not verify this design. Do not print it until it passes a scan test.")}
-async function downloadDesignerQR(){if(!designerCode)return alert("Choose a QR code first.");const canvas=document.createElement("canvas");canvas.width=2048;canvas.height=2048;const address=location.origin+"/r/"+encodeURIComponent(designerCode);const test=await renderAndVerifyFoodQr(canvas,address,true);if(!test.ok)return alert("The QR did not pass jsQR. Download cancelled to avoid an unreadable print.");const link=document.createElement("a");link.download="QROMA-"+designerCode+"-sushi.png";link.href=canvas.toDataURL("image/png");link.click()}
-async function downloadDesignerSVG(){if(!designerCode)return alert("Choose a QR code first.");const canvas=document.createElement("canvas");canvas.width=2048;canvas.height=2048;const address=location.origin+"/r/"+encodeURIComponent(designerCode);const test=await renderAndVerifyFoodQr(canvas,address,true);if(!test.ok)return alert("The QR did not pass jsQR. SVG export cancelled.");const embeddedPng=canvas.toDataURL("image/png");const svg='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048"><image href="'+embeddedPng+'" width="2048" height="2048"/></svg>';const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));const link=document.createElement("a");link.download="QROMA-"+designerCode+"-sushi.svg";link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function saveDesignerQR(){
+ if(!designerCode)return alert("Choose a QR code first.");
+ const test=await renderAndVerifyFoodQr(document.getElementById("designerCanvas"),trialPayload(),true);
+ if(!test.ok)return alert("لم يتم الحفظ لأن رمز QR لم يجتز اختبار القراءة.");
+ const all=getAllSavedQrDesigns();all[designerCode]={trialStyle,trialMode,savedAt:new Date().toISOString()};
+ try{localStorage.setItem(QR_DESIGN_STORAGE_KEY,JSON.stringify(all));closeQRDesigner();alert("تم حفظ تصميم Trial لهذا الرمز.")}catch{alert("تعذر حفظ التصميم في هذا المتصفح.")}
+}
+async function showQR(code){
+ currentQR=code;designerCode=code;const saved=getSavedQrDesign(code);
+ if(!saved){await openQRDesigner(code);return}
+ await applyDesignerSettings(saved);
+ const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2000;
+ const test=await renderAndVerifyFoodQr(canvas,trialPayload(),false);
+ const container=document.getElementById("qrcode");container.innerHTML="";container.appendChild(canvas);
+ document.getElementById("qrAddress").textContent=trialPayload();document.getElementById("qrModal").style.display="flex";
+ if(!test.ok)alert("تحذير: لم ينجح اختبار قراءة QR. لا تطبع هذا التصميم.");
+}
+async function downloadDesignerQR(){
+ if(!designerCode)return alert("Choose a QR code first.");
+ const canvas=document.createElement("canvas");canvas.width=2000;canvas.height=2000;
+ const test=await renderAndVerifyFoodQr(canvas,trialPayload(),true);
+ if(!test.ok)return alert("تم إيقاف التنزيل لأن رمز QR لم يجتز اختبار القراءة.");
+ const a=document.createElement("a");a.download="QROMA-"+designerCode+"-Trial-"+trialStyle+".png";a.href=canvas.toDataURL("image/png");a.click();
+}
+async function downloadDesignerSVG(){return downloadDesignerQR()}
 restoreSession();
 
 </script>
