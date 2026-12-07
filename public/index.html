@@ -1721,39 +1721,34 @@ function trialColors(){const p=TRIAL_PALETTES[trialStyle]||TRIAL_PALETTES.navy;r
 function makeTrialMask(canvas,payload,blurScale){
  if(!canvas||!window.QRCode)return false;
  const holder=document.createElement("div");
- new QRCode(holder,{text:payload,width:1000,height:1000,correctLevel:QRCode.CorrectLevel.H});
- const qr=holder.querySelector("canvas")||holder.querySelector("img");
- let matrix=qr&&qr._oQRCode;
- if(!matrix){const instance=holder._oQRCode;matrix=instance}
+ const instance=new QRCode(holder,{text:payload,width:1000,height:1000,correctLevel:QRCode.CorrectLevel.H});
+ const matrix=instance&&instance._oQRCode;
  if(!matrix||typeof matrix.getModuleCount!=="function"||typeof matrix.isDark!=="function")return false;
  const n=matrix.getModuleCount(),size=canvas.width,cell=size/n;
  const mask=document.createElement("canvas");mask.width=size;mask.height=size;
- const mctx=mask.getContext("2d",{willReadFrequently:true});mctx.fillStyle="#000";mctx.fillRect(0,0,size,size);mctx.fillStyle="#fff";
+ const mctx=mask.getContext("2d",{willReadFrequently:true});mctx.fillStyle="#fff";
  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(matrix.isDark(r,c)){
    mctx.beginPath();mctx.arc((c+.5)*cell,(r+.5)*cell,cell*.66,0,Math.PI*2);mctx.fill();
  }
  const blurCanvas=document.createElement("canvas");blurCanvas.width=size;blurCanvas.height=size;
  const bctx=blurCanvas.getContext("2d",{willReadFrequently:true});
- bctx.fillStyle="#000";bctx.fillRect(0,0,size,size);bctx.filter="blur("+Math.max(.2,cell*blurScale)+"px)";bctx.drawImage(mask,0,0);bctx.filter="none";
+ bctx.clearRect(0,0,size,size);bctx.filter="blur("+Math.max(.2,cell*blurScale)+"px)";bctx.drawImage(mask,0,0);bctx.filter="none";
  const im=bctx.getImageData(0,0,size,size),d=im.data;
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    const i=(y*size+x)*4;const noise=(((x*17+y*31+(x*y)%23)%11)-5)*.55;
-   const v=d[i]+noise,inside=v>128;
-   d[i]=d[i+1]=d[i+2]=inside?255:0;d[i+3]=255;
+   const v=d[i+3]+noise,inside=v>128;
+   d[i]=d[i+1]=d[i+2]=255;d[i+3]=inside?255:0;
  }
  bctx.putImageData(im,0,0);
  const colors=trialColors(),ctx=canvas.getContext("2d",{willReadFrequently:true});
  ctx.clearRect(0,0,size,size);ctx.fillStyle=colors.bg;ctx.fillRect(0,0,size,size);
  // Subtle glow, then hard binary liquid mask for scan-critical edges.
- ctx.save();ctx.shadowColor=colors.glow;ctx.shadowBlur=trialStyle==="cyan"?Math.max(1,cell*.12):Math.max(.2,cell*.035);
- ctx.drawImage(blurCanvas,0,0);ctx.restore();
+ 
  const out=bctx.getImageData(0,0,size,size),od=out.data;
- // Repaint thresholded mask as clean, connected liquid ink.
- for(let i=0;i<od.length;i+=4)if(od[i]>128){const x=((i/4)%size),y=Math.floor((i/4)/size);ctx.fillStyle=colors.ink;ctx.fillRect(x,y,1,1)}
- // Very restrained embossed edge and glossy highlight; mask remains binary at its core.
- ctx.save();ctx.globalCompositeOperation="source-atop";ctx.globalAlpha=.12;
- const grad=ctx.createLinearGradient(0,0,size,size);grad.addColorStop(0,"#ffffff");grad.addColorStop(.42,"#ffffff00");grad.addColorStop(1,"#000000");
- ctx.fillStyle=grad;ctx.fillRect(0,0,size,size);ctx.restore();
+ // Thresholded mask is composited as solid ink; the blur only changes connected silhouettes.
+ const inkLayer=document.createElement("canvas");inkLayer.width=size;inkLayer.height=size;const il=inkLayer.getContext("2d");
+ const layerData=il.createImageData(size,size);for(let i=0;i<od.length;i+=4){if(od[i+3]){layerData.data[i]=parseInt(colors.ink.slice(1,3),16);layerData.data[i+1]=parseInt(colors.ink.slice(3,5),16);layerData.data[i+2]=parseInt(colors.ink.slice(5,7),16);layerData.data[i+3]=255}}
+ il.putImageData(layerData,0,0);ctx.drawImage(inkLayer,0,0);
  return true;
 }
 function trialPayload(){return location.origin+"/r/"+encodeURIComponent(designerCode)}
