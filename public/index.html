@@ -8,7 +8,6 @@
 <title>QROMA - Dashboard</title>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 
 <style>
 * {
@@ -138,11 +137,6 @@ th {
   width: 100%;
 }
 
-#qrStyleChoices{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0 8px}
-#qrStyleChoices button{min-width:118px}
-#qrStyleChoices button[aria-pressed="true"]{outline:2px solid #00e5ee;outline-offset:2px}
-#organicQrStatus{min-height:18px;margin:4px 0 10px;font-size:12px;color:#a9c0d2}
-#organicQrStatus.warning{color:#f0b34b}
 #qrcode {
   display: flex;
   justify-content: center;
@@ -499,12 +493,6 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
   <div class="modalContent">
 
     <h3>QROMA</h3>
-
-    <div id="qrStyleChoices" aria-label="QR style">
-      <button type="button" id="classicQrButton" class="primary" aria-pressed="true" onclick="setQRStyle('classic')">Classic QR</button>
-      <button type="button" id="organicQrButton" class="secondary" aria-pressed="false" onclick="setQRStyle('organic')">Organic QR</button>
-    </div>
-    <p id="organicQrStatus" aria-live="polite"></p>
 
     <div id="qrcode"></div>
 
@@ -1680,55 +1668,19 @@ async function lookupScannedCode() {
   }
 }
 
-/* HIGH RESOLUTION QR GENERATOR */
+/* HIGH RESOLUTION CLASSIC QR GENERATOR
+   Keeps the real QR matrix and softens module corners slightly. */
 
-function showQR(code) {
-  currentQR = code;
-  currentQRStyle = "classic";
-  const address = location.origin + "/r/" + encodeURIComponent(code);
-  const container = document.getElementById("qrcode");
-  container.innerHTML = "";
-  document.getElementById("qrAddress").textContent = address;
-
-  // Keep the original QROMA Classic QR generation untouched.
-  currentQRInstance = new QRCode(container, {
-    text: address,
-    width: 1200,
-    height: 1200,
-    correctLevel: QRCode.CorrectLevel.H
-  });
-  updateQRStyleButtons();
-  setOrganicQrStatus("");
-  document.getElementById("qrModal").style.display = "flex";
-}
-
-function updateQRStyleButtons() {
-  const classic = document.getElementById("classicQrButton");
-  const organic = document.getElementById("organicQrButton");
-  if (!classic || !organic) return;
-  classic.setAttribute("aria-pressed", String(currentQRStyle === "classic"));
-  organic.setAttribute("aria-pressed", String(currentQRStyle === "organic"));
-  classic.className = currentQRStyle === "classic" ? "primary" : "secondary";
-  organic.className = currentQRStyle === "organic" ? "primary" : "secondary";
-}
-
-function setOrganicQrStatus(message, warning = false) {
-  const status = document.getElementById("organicQrStatus");
-  if (!status) return;
-  status.textContent = message;
-  status.classList.toggle("warning", !!warning);
-}
-
-function drawRoundedQRRect(ctx, x, y, width, height, radius) {
-  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+function drawSoftSquare(ctx, x, y, size, radius) {
+  const r = Math.max(0, Math.min(radius, size / 2));
   ctx.beginPath();
   ctx.moveTo(x + r, y);
-  ctx.lineTo(x + width - r, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
-  ctx.lineTo(x + width, y + height - r);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  ctx.lineTo(x + r, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x + size - r, y);
+  ctx.quadraticCurveTo(x + size, y, x + size, y + r);
+  ctx.lineTo(x + size, y + size - r);
+  ctx.quadraticCurveTo(x + size, y + size, x + size - r, y + size);
+  ctx.lineTo(x + r, y + size);
+  ctx.quadraticCurveTo(x, y + size, x, y + size - r);
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
@@ -1741,17 +1693,17 @@ function isQRFinderArea(row, col, count) {
     (row >= count - 8 && col < 8);
 }
 
-function drawRoundedFinder(ctx, x, y, cell) {
-  // Preserve the standard 7x7 finder geometry; only soften its square corners.
+function drawSoftFinder(ctx, x, y, cell) {
+  // Standard square finder pattern, with only a gentle corner radius.
   ctx.fillStyle = "#000000";
-  drawRoundedQRRect(ctx, x, y, 7 * cell, 7 * cell, 0.38 * cell);
+  drawSoftSquare(ctx, x, y, 7 * cell, 0.22 * cell);
   ctx.fillStyle = "#ffffff";
-  drawRoundedQRRect(ctx, x + cell, y + cell, 5 * cell, 5 * cell, 0.24 * cell);
+  drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.16 * cell);
   ctx.fillStyle = "#000000";
-  drawRoundedQRRect(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell, 0.12 * cell);
+  drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.10 * cell);
 }
 
-function renderOrganicQRCanvas(qrModel, size, transparentQuietZone = false) {
+function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
   const count = qrModel.getModuleCount();
   const quiet = 4;
   const cell = size / (count + quiet * 2);
@@ -1761,13 +1713,13 @@ function renderOrganicQRCanvas(qrModel, size, transparentQuietZone = false) {
   canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is unavailable.");
+
   if (!transparentQuietZone) {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, size, size);
   }
 
-  // First paint every encoded module white. This keeps the light cells opaque
-  // while the four-module outer quiet zone remains clean.
+  // Keep every light module opaque and preserve the four-module quiet zone.
   ctx.fillStyle = "#ffffff";
   for (let row = 0; row < count; row++) {
     for (let col = 0; col < count; col++) {
@@ -1775,99 +1727,58 @@ function renderOrganicQRCanvas(qrModel, size, transparentQuietZone = false) {
     }
   }
 
-  // Data modules become softly rounded, slightly overlapping forms. The tiny
-  // overlap connects neighboring dark modules without replacing QR data.
+  // Slightly rounded square modules; not circles and not connected blobs.
   ctx.fillStyle = "#000000";
+  const moduleSize = cell * 0.92;
+  const inset = (cell - moduleSize) / 2;
   for (let row = 0; row < count; row++) {
     for (let col = 0; col < count; col++) {
       if (!qrModel.isDark(row, col) || isQRFinderArea(row, col, count)) continue;
-      const x = offset + col * cell;
-      const y = offset + row * cell;
-      drawRoundedQRRect(ctx, x - cell * 0.025, y - cell * 0.025,
-        cell * 1.05, cell * 1.05, cell * 0.40);
+      drawSoftSquare(
+        ctx,
+        offset + col * cell + inset,
+        offset + row * cell + inset,
+        moduleSize,
+        cell * 0.17
+      );
     }
   }
 
-  // Draw the three finder patterns as rounded-corner SQUARES, never circles.
   const finderStarts = [
     [0, 0],
     [count - 7, 0],
     [0, count - 7]
   ];
   for (const [col, row] of finderStarts) {
-    drawRoundedFinder(ctx, offset + col * cell, offset + row * cell, cell);
+    drawSoftFinder(ctx, offset + col * cell, offset + row * cell, cell);
   }
   return canvas;
 }
 
-function validateOrganicQR(canvas, expectedPayload) {
-  if (typeof window.jsQR !== "function") {
-    return { ok: false, reason: "لم يتم تحميل أداة فحص القراءة؛ استخدم Classic مؤقتًا." };
-  }
-  const sizes = [canvas.width, 360];
-  for (const size of sizes) {
-    const sample = document.createElement("canvas");
-    sample.width = size;
-    sample.height = size;
-    const ctx = sample.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(canvas, 0, 0, size, size);
-    const pixels = ctx.getImageData(0, 0, size, size);
-    const decoded = window.jsQR(pixels.data, size, size, { inversionAttempts: "dontInvert" });
-    if (!decoded || decoded.data !== expectedPayload) {
-      return { ok: false, reason: "فشل اختبار قراءة الكود بالحجم الكامل أو بالحجم المصغّر." };
-    }
-  }
-  return { ok: true };
-}
+function showQR(code) {
+  currentQR = code;
+  const address = location.origin + "/r/" + encodeURIComponent(code);
+  const container = document.getElementById("qrcode");
+  container.innerHTML = "";
+  document.getElementById("qrAddress").textContent = address;
 
-function setQRStyle(style) {
-  if (!currentQRInstance || !currentQRInstance._oQRCode) return;
-  if (style === "classic") {
-    currentQRStyle = "classic";
-    const container = document.getElementById("qrcode");
-    const address = location.origin + "/r/" + encodeURIComponent(currentQR);
-    container.innerHTML = "";
-    currentQRInstance = new QRCode(container, {
-      text: address,
-      width: 1200,
-      height: 1200,
-      correctLevel: QRCode.CorrectLevel.H
-    });
-    updateQRStyleButtons();
-    setOrganicQrStatus("Classic QR جاهز.");
-    return;
-  }
+  currentQRInstance = new QRCode(container, {
+    text: address,
+    width: 1200,
+    height: 1200,
+    correctLevel: QRCode.CorrectLevel.H
+  });
 
   try {
-    const address = location.origin + "/r/" + encodeURIComponent(currentQR);
-    const candidate = renderOrganicQRCanvas(currentQRInstance._oQRCode, 1200, false);
-    const validation = validateOrganicQR(candidate, address);
-    if (!validation.ok) {
-      currentQRStyle = "classic";
-      const container = document.getElementById("qrcode");
-      container.innerHTML = "";
-      currentQRInstance = new QRCode(container, {
-        text: address,
-        width: 1200,
-        height: 1200,
-        correctLevel: QRCode.CorrectLevel.H
-      });
-      updateQRStyleButtons();
-      setOrganicQrStatus(validation.reason + " لم يتم تفعيل Organic حفاظًا على قابلية المسح.", true);
-      return;
-    }
-    currentQRStyle = "organic";
-    const container = document.getElementById("qrcode");
+    const softCanvas = renderClassicSoftQR(currentQRInstance._oQRCode, 1200, false);
     container.innerHTML = "";
-    container.appendChild(candidate);
-    updateQRStyleButtons();
-    setOrganicQrStatus("✓ اجتاز اختبار القراءة بالحجم الكامل و360px.");
+    container.appendChild(softCanvas);
   } catch (error) {
-    currentQRStyle = "classic";
-    updateQRStyleButtons();
-    setOrganicQrStatus("تعذر تجهيز Organic QR. استخدم Classic.", true);
+    // If custom rendering is unavailable, retain the library's standard QR.
+    console.warn("Soft-corner QR rendering unavailable; using standard QR.", error);
   }
+
+  document.getElementById("qrModal").style.display = "flex";
 }
 
 function closeQR() {
@@ -1935,35 +1846,16 @@ function downloadTransparentQR() {
   const quietZone = 4;
   const modulePixels = Math.max(8, Math.floor(3000 / (moduleCount + quietZone * 2)));
   const outputSize = (moduleCount + quietZone * 2) * modulePixels;
-  const outputCanvas = document.createElement("canvas");
-  outputCanvas.width = outputSize;
-  outputCanvas.height = outputSize;
 
-  const context = outputCanvas.getContext("2d");
-  if (!context) return alert("Could not prepare the transparent QR image.");
-
-  if (currentQRStyle === "organic") {
-    const organicCanvas = renderOrganicQRCanvas(qrModel, outputSize, true);
-    context.drawImage(organicCanvas, 0, 0);
-  } else {
-    // Preserve the original Classic transparent export.
-    for (let row = 0; row < moduleCount; row++) {
-      for (let col = 0; col < moduleCount; col++) {
-        context.fillStyle = qrModel.isDark(row, col) ? "#000000" : "#ffffff";
-        context.fillRect(
-          (col + quietZone) * modulePixels,
-          (row + quietZone) * modulePixels,
-          modulePixels,
-          modulePixels
-        );
-      }
-    }
+  try {
+    const outputCanvas = renderClassicSoftQR(qrModel, outputSize, true);
+    const link = document.createElement("a");
+    link.download = "QROMA-" + currentQR + "-transparent.png";
+    link.href = outputCanvas.toDataURL("image/png");
+    link.click();
+  } catch (error) {
+    alert("Could not prepare the QR image. Please try again.");
   }
-
-  const link = document.createElement("a");
-  link.download = "QROMA-" + currentQR + "-transparent.png";
-  link.href = outputCanvas.toDataURL("image/png");
-  link.click();
 }
 
 restoreSession();
