@@ -953,16 +953,17 @@ export default {
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error("Supabase settings are missing for recycle-bin cleanup");
     }
-    const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
+    const supabaseUrl = env.SUPABASE_URL.replace(/\\/+$/, "");
     const response = await fetch(
-      `${supabaseUrl}/rest/v1/qr_codes?deleted_at=not.is.null&expires_at=lte.${encodeURIComponent(new Date().toISOString())}`,
+      `${supabaseUrl}/rest/v1/rpc/qroma_purge_expired_qr_codes`,
       {
-        method: "DELETE",
+        method: "POST",
         headers: {
           apikey: env.SUPABASE_SERVICE_ROLE_KEY,
           Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-          Prefer: "return=minimal"
-        }
+          "Content-Type": "application/json"
+        },
+        body: "{}"
       }
     );
     if (!response.ok) {
