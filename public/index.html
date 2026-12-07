@@ -258,6 +258,11 @@ th{color:#00e4ed;background:#071827}tr:hover td{background:#0a2638}
 .editQrModal{width:min(520px,100%);background:#081c2d;border:1px solid var(--cyan);border-radius:16px;padding:22px;box-shadow:0 15px 50px #0009}
 .editQrModal label{display:block;margin-top:10px;color:var(--muted)}
 .editQrModal .modalActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
+.qrStylePicker{display:flex;justify-content:center;gap:8px;margin:12px auto 4px}
+.qrStylePicker button{min-width:104px;margin:0}
+.qrStylePicker button.active{background:linear-gradient(135deg,#00e5ee,#079fe9);color:#001522;border-color:#00e5ee}
+.qrStyleNote{font-size:11px;color:#64748b;margin:5px 0 10px}
+#qrcode canvas{display:block;width:100%;height:auto;max-width:260px;image-rendering:pixelated}
 </style>
 </head>
 
@@ -405,6 +410,12 @@ th{color:#00e4ed;background:#071827}tr:hover td{background:#0a2638}
 
     <div id="qrcode"></div>
 
+    <div class="qrStylePicker" role="group" aria-label="QR style">
+      <button id="classicStyleButton" class="secondary active" type="button" onclick="setQRStyle('classic')">Classic</button>
+      <button id="organicStyleButton" class="secondary" type="button" onclick="setQRStyle('organic')">Organic</button>
+    </div>
+    <p class="qrStyleNote">Organic style is experimental. Scan-test before printing.</p>
+
     <p
       id="qrAddress"
       style="font-size:12px;overflow-wrap:anywhere"
@@ -435,6 +446,8 @@ th{color:#00e4ed;background:#071827}tr:hover td{background:#0a2638}
 
 let token = "";
 let currentQR = "";
+let qrInstance = null;
+let qrStyle = "classic";
 let stores = [];
 let qrItems = [];
 let currentShopDetailId = null;
@@ -1090,29 +1103,120 @@ async function lookupScannedCode() {
   }
 }
 
-/* HIGH RESOLUTION QR GENERATOR */
+/* HIGH RESOLUTION QR GENERATOR WITH CLASSIC / ORGANIC STYLES */
 
 function showQR(code) {
-
   currentQR = code;
+  qrStyle = "classic";
 
-  const address =
-    location.origin + "/r/" + encodeURIComponent(code);
-
+  const address = location.origin + "/r/" + encodeURIComponent(code);
   const container = document.getElementById("qrcode");
-
   container.innerHTML = "";
-
   document.getElementById("qrAddress").textContent = address;
 
-  new QRCode(container, {
+  qrInstance = new QRCode(container, {
     text: address,
     width: 1200,
     height: 1200,
     correctLevel: QRCode.CorrectLevel.H
   });
 
+  setQRStyle("classic");
   document.getElementById("qrModal").style.display = "flex";
+}
+
+function setQRStyle(style) {
+  if (!qrInstance || !qrInstance._oQRCode) return;
+  qrStyle = style === "organic" ? "organic" : "classic";
+
+  const matrix = qrInstance._oQRCode;
+  const count = matrix.getModuleCount();
+  const size = 1200;
+  const cell = size / count;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#000000";
+
+  const inFinder = (r, c) =>
+    (r < 7 && c < 7) ||
+    (r < 7 && c >= count - 7) ||
+    (r >= count - 7 && c < 7);
+
+  if (qrStyle === "classic") {
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (matrix.isDark(r, c)) {
+          ctx.fillRect(c * cell, r * cell, Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+    }
+  } else {
+    const radius = cell * 0.43;
+    const drawRound = (x, y, w, h, r) => {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    // Join neighboring dark modules into smooth, organic strokes.
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (!matrix.isDark(r, c) || inFinder(r, c)) continue;
+        const x = c * cell;
+        const y = r * cell;
+
+        if (c + 1 < count && matrix.isDark(r, c + 1) && !inFinder(r, c + 1)) {
+          drawRound(x + cell * 0.48, y + cell * 0.22, cell * 1.04, cell * 0.56, cell * 0.28);
+        }
+        if (r + 1 < count && matrix.isDark(r + 1, c) && !inFinder(r + 1, c)) {
+          drawRound(x + cell * 0.22, y + cell * 0.48, cell * 0.56, cell * 1.04, cell * 0.28);
+        }
+      }
+    }
+
+    // Draw the three standard finder locations as rounded-square targets.
+    const drawFinder = (x, y) => {
+      drawRound(x, y, cell * 7, cell * 7, cell * 1.05);
+      ctx.fillStyle = "#ffffff";
+      drawRound(x + cell, y + cell, cell * 5, cell * 5, cell * 0.78);
+      ctx.fillStyle = "#000000";
+      drawRound(x + cell * 2, y + cell * 2, cell * 3, cell * 3, cell * 0.48);
+    };
+
+    // Organic rounded modules outside the three finder patterns.
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (matrix.isDark(r, c) && !inFinder(r, c)) {
+          drawRound(c * cell + cell * 0.06, r * cell + cell * 0.06,
+            cell * 0.88, cell * 0.88, radius);
+        }
+      }
+    }
+
+    drawFinder(0, 0);
+    drawFinder((count - 7) * cell, 0);
+    drawFinder(0, (count - 7) * cell);
+  }
+
+  const container = document.getElementById("qrcode");
+  container.replaceChildren(canvas);
+
+  document.getElementById("classicStyleButton").classList.toggle("active", qrStyle === "classic");
+  document.getElementById("organicStyleButton").classList.toggle("active", qrStyle === "organic");
 }
 
 function closeQR() {
