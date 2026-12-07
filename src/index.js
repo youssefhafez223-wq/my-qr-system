@@ -908,6 +908,32 @@ export default {
         }
       }
 
+      // Permanently delete a QR code only when it is already in the recycle bin.
+      if (url.pathname.startsWith("/api/qr/") && url.pathname.endsWith("/permanent") && request.method === "DELETE") {
+        try {
+          const code = decodeURIComponent(url.pathname.slice("/api/qr/".length, -"/permanent".length));
+          if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "Invalid QR code" }, 400);
+          const response = await fetch(
+            `${supabaseUrl}/rest/v1/rpc/qroma_permanently_delete_trashed_qr`,
+            {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ p_code: code })
+            }
+          );
+          if (!response.ok) {
+            console.error("Permanent QR delete failed:", response.status, await response.text());
+            return json({ error: "Could not permanently delete this QR code" }, 502);
+          }
+          const deleted = await response.json();
+          if (deleted !== true) return json({ error: "QR code is not in the recycle bin or was already deleted" }, 404);
+          return json({ success: true });
+        } catch (error) {
+          console.error("Permanent QR delete failed:", error);
+          return json({ error: "Could not permanently delete this QR code" }, 502);
+        }
+      }
+
       // Move QR code to the recycle bin for 30 days (keep scan history and code reserved).
       if (url.pathname.startsWith("/api/qr/") && request.method === "DELETE") {
         try {
