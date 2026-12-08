@@ -1696,11 +1696,11 @@ function isQRFinderArea(row, col, count) {
 function drawSoftFinder(ctx, x, y, cell) {
   // Standard square finder pattern, with only a gentle corner radius.
   ctx.fillStyle = "#000000";
-  drawSoftSquare(ctx, x, y, 7 * cell, 0.22 * cell);
+  drawSoftSquare(ctx, x, y, 7 * cell, 0.62 * cell);
   ctx.fillStyle = "#ffffff";
-  drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.16 * cell);
+  drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
   ctx.fillStyle = "#000000";
-  drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.10 * cell);
+  drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.34 * cell);
 }
 
 function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
@@ -1729,7 +1729,7 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
 
   // Slightly rounded square modules; not circles and not connected blobs.
   ctx.fillStyle = "#000000";
-  const moduleSize = cell * 0.92;
+  const moduleSize = cell * 0.96;
   const inset = (cell - moduleSize) / 2;
   for (let row = 0; row < count; row++) {
     for (let col = 0; col < count; col++) {
@@ -1739,7 +1739,7 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
         offset + col * cell + inset,
         offset + row * cell + inset,
         moduleSize,
-        cell * 0.17
+        cell * 0.34
       );
     }
   }
