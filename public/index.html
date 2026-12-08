@@ -1693,12 +1693,15 @@ function isQRFinderArea(row, col, count) {
     (row >= count - 8 && col < 8);
 }
 
-function drawSoftFinder(ctx, x, y, cell) {
-  // Standard square finder pattern, with only a gentle corner radius.
+function drawSoftFinder(ctx, x, y, cell, transparentBackground = false) {
+  // Standard square finder pattern, with softly rounded corners.
   ctx.fillStyle = "#000000";
   drawSoftSquare(ctx, x, y, 7 * cell, 0.62 * cell);
-  ctx.fillStyle = "#ffffff";
-  drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
+  // In transparent exports, leave the white ring transparent instead of painting it white.
+  if (!transparentBackground) {
+    ctx.fillStyle = "#ffffff";
+    drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
+  }
   ctx.fillStyle = "#000000";
   drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.34 * cell);
 }
@@ -1719,11 +1722,14 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
     ctx.fillRect(0, 0, size, size);
   }
 
-  // Keep every light module opaque and preserve the four-module quiet zone.
-  ctx.fillStyle = "#ffffff";
-  for (let row = 0; row < count; row++) {
-    for (let col = 0; col < count; col++) {
-      ctx.fillRect(offset + col * cell, offset + row * cell, cell, cell);
+  // White modules are only painted for the on-screen/white-background version.
+  // Transparent PNG export leaves every non-black pixel fully transparent.
+  if (!transparentQuietZone) {
+    ctx.fillStyle = "#ffffff";
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        ctx.fillRect(offset + col * cell, offset + row * cell, cell, cell);
+      }
     }
   }
 
@@ -1750,7 +1756,7 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
     [0, count - 7]
   ];
   for (const [col, row] of finderStarts) {
-    drawSoftFinder(ctx, offset + col * cell, offset + row * cell, cell);
+    drawSoftFinder(ctx, offset + col * cell, offset + row * cell, cell, transparentQuietZone);
   }
   return canvas;
 }
