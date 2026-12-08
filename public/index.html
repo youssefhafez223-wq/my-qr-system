@@ -1694,19 +1694,20 @@ function isQRFinderArea(row, col, count) {
 }
 
 function drawSoftFinder(ctx, x, y, cell, transparentBackground = false) {
-  // Keep all three finder layers distinct in BOTH export modes:
-  // black outer square, opaque white middle ring, black center square.
-  // Only the area outside the QR and ordinary light modules remain transparent.
+  // Finder patterns must keep the standard 7x7 / 5x5 / 3x3 structure.
+  // In transparent mode, clear the middle ring instead of merging both black layers.
   ctx.fillStyle = "#000000";
-  drawSoftSquare(ctx, x, y, 7 * cell, 0.62 * cell);
+  ctx.fillRect(x, y, 7 * cell, 7 * cell);
 
-  if (!transparentBackground) {
+  if (transparentBackground) {
+    ctx.clearRect(x + cell, y + cell, 5 * cell, 5 * cell);
+  } else {
     ctx.fillStyle = "#ffffff";
-    drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
+    ctx.fillRect(x + cell, y + cell, 5 * cell, 5 * cell);
   }
 
   ctx.fillStyle = "#000000";
-  drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.34 * cell);
+  ctx.fillRect(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell);
 }
 
 function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
