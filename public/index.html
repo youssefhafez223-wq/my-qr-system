@@ -1694,25 +1694,29 @@ function isQRFinderArea(row, col, count) {
 }
 
 function drawSoftFinder(ctx, x, y, cell, transparentBackground = false) {
-  // Finder patterns must keep the standard 7x7 / 5x5 / 3x3 structure.
-  // In transparent mode, clear the middle ring instead of merging both black layers.
+  // Preserve the standard 7x7 / 5x5 / 3x3 finder structure with softened corners.
   ctx.fillStyle = "#000000";
-  ctx.fillRect(x, y, 7 * cell, 7 * cell);
+  drawSoftSquare(ctx, x, y, 7 * cell, 0.72 * cell);
 
   if (transparentBackground) {
-    ctx.clearRect(x + cell, y + cell, 5 * cell, 5 * cell);
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.58 * cell);
+    ctx.restore();
   } else {
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x + cell, y + cell, 5 * cell, 5 * cell);
+    drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.58 * cell);
   }
 
   ctx.fillStyle = "#000000";
-  ctx.fillRect(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell);
+  drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.40 * cell);
 }
 
 function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
   const count = qrModel.getModuleCount();
-  const quiet = 4;
+  // Give transparent exports extra breathing room so the QR sits comfortably
+  // inside a printed frame instead of reaching its edges.
+  const quiet = transparentQuietZone ? 7 : 4;
   const cell = size / (count + quiet * 2);
   const offset = quiet * cell;
   const canvas = document.createElement("canvas");
@@ -1737,9 +1741,9 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
     }
   }
 
-  // Slightly rounded square modules; not circles and not connected blobs.
+  // Rounded, softly "eaten" square modules, while keeping clear gaps between cells.
   ctx.fillStyle = "#000000";
-  const moduleSize = cell * 0.96;
+  const moduleSize = cell * 0.92;
   const inset = (cell - moduleSize) / 2;
   for (let row = 0; row < count; row++) {
     for (let col = 0; col < count; col++) {
@@ -1749,7 +1753,7 @@ function renderClassicSoftQR(qrModel, size, transparentQuietZone = false) {
         offset + col * cell + inset,
         offset + row * cell + inset,
         moduleSize,
-        cell * 0.34
+        cell * 0.40
       );
     }
   }
