@@ -505,9 +505,6 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button class="primary" onclick="downloadQR()">
         Download PNG
       </button>
-      <button class="secondary" onclick="downloadTransparentQR()">
-        Download QR Code
-      </button>
     </div>
 
     <button class="secondary" onclick="closeQR()">
@@ -1842,29 +1839,6 @@ function downloadQR() {
 /* TRANSPARENT HIGH-RESOLUTION QR PNG
    Keeps both dark and light QR modules opaque, while the outside
    quiet zone stays transparent for placement on a light surface. */
-function downloadTransparentQR() {
-  const qrModel = currentQRInstance && currentQRInstance._oQRCode;
-
-  if (!qrModel || typeof qrModel.getModuleCount !== "function" || typeof qrModel.isDark !== "function") {
-    return alert("QR is not ready yet. Please generate it again.");
-  }
-
-  const moduleCount = qrModel.getModuleCount();
-  const quietZone = 4;
-  const modulePixels = Math.max(8, Math.floor(3000 / (moduleCount + quietZone * 2)));
-  const outputSize = (moduleCount + quietZone * 2) * modulePixels;
-
-  try {
-    const outputCanvas = renderClassicSoftQR(qrModel, outputSize, true);
-    const link = document.createElement("a");
-    link.download = "QROMA-" + currentQR + "-transparent.png";
-    link.href = outputCanvas.toDataURL("image/png");
-    link.click();
-  } catch (error) {
-    alert("Could not prepare the QR image. Please try again.");
-  }
-}
-
 restoreSession();
 
 </script>
