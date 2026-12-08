@@ -505,6 +505,9 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button class="primary" onclick="downloadQR()">
         Download PNG
       </button>
+      <button class="secondary" onclick="downloadTransparentQR()">
+        Transparent PNG
+      </button>
     </div>
 
     <button class="secondary" onclick="closeQR()">
@@ -1697,8 +1700,10 @@ function drawSoftFinder(ctx, x, y, cell, transparentBackground = false) {
   ctx.fillStyle = "#000000";
   drawSoftSquare(ctx, x, y, 7 * cell, 0.62 * cell);
 
-  ctx.fillStyle = "#ffffff";
-  drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
+  if (!transparentBackground) {
+    ctx.fillStyle = "#ffffff";
+    drawSoftSquare(ctx, x + cell, y + cell, 5 * cell, 0.48 * cell);
+  }
 
   ctx.fillStyle = "#000000";
   drawSoftSquare(ctx, x + 2 * cell, y + 2 * cell, 3 * cell, 0.34 * cell);
@@ -1836,9 +1841,30 @@ function downloadQR() {
   link.click();
 }
 
-/* TRANSPARENT HIGH-RESOLUTION QR PNG
-   Keeps both dark and light QR modules opaque, while the outside
-   quiet zone stays transparent for placement on a light surface. */
+/* TRANSPARENT PNG DOWNLOAD
+   Exports only black QR modules; all other pixels remain transparent. */
+function downloadTransparentQR() {
+  if (!currentQRInstance || !currentQRInstance._oQRCode) {
+    return alert("QR is not ready yet");
+  }
+
+  try {
+    const outputCanvas = renderClassicSoftQR(currentQRInstance._oQRCode, 2000, true);
+    outputCanvas.toBlob(blob => {
+      if (!blob) return alert("Could not create transparent PNG.");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.download = "qr-transparent.png";
+      link.href = url;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  } catch (error) {
+    console.error("Transparent QR export failed:", error);
+    alert("Could not create transparent PNG.");
+  }
+}
+
 restoreSession();
 
 </script>
