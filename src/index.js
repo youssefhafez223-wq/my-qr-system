@@ -108,23 +108,24 @@ export default {
           return new Response("Invalid destination", { status: 400 });
         }
 
-        // Record QR scan in the background
+        // Record QR scan in the background (with the scanner's IP).
+        const scanIp = (request.headers.get("CF-Connecting-IP") || "").slice(0, 64) || null;
+        const logScan = (payload) => fetch(`${supabaseUrl}/rest/v1/qr_scans`, {
+          method: "POST",
+          headers: {
+            apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify(payload)
+        });
         ctx.waitUntil(
-          fetch(
-            `${supabaseUrl}/rest/v1/qr_scans`,
-            {
-              method: "POST",
-              headers: {
-                apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-                Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-                "Content-Type": "application/json",
-                Prefer: "return=minimal"
-              },
-              body: JSON.stringify({ code })
-            }
-          ).then(response => {
+          logScan({ code, ip: scanIp }).then(async response => {
             if (!response.ok) {
-              console.error("QR scan logging failed:", response.status);
+              // Database without the ip column yet: still count the scan.
+              const retry = await logScan({ code });
+              if (!retry.ok) console.error("QR scan logging failed:", retry.status);
             }
           }).catch(error => {
             console.error("QR scan logging error:", error);
@@ -819,10 +820,10 @@ export default {
         try {
           const requested = Number(url.searchParams.get("limit") || 100);
           const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? Math.floor(requested) : 100));
-          const response = await fetch(
-            `${supabaseUrl}/rest/v1/qr_scans?select=id,code,scanned_at&order=scanned_at.desc,id.desc&limit=${limit}`,
-            { headers }
-          );
+          const historyUrl = (cols) => `${supabaseUrl}/rest/v1/qr_scans?select=${cols}&order=scanned_at.desc,id.desc&limit=${limit}`;
+          let response = await fetch(historyUrl("id,code,scanned_at,ip"), { headers });
+          // Database without the ip column yet: fall back to the old columns.
+          if (!response.ok) response = await fetch(historyUrl("id,code,scanned_at"), { headers });
           if (!response.ok) {
             console.error("Load scan history failed:", response.status, await response.text());
             return json({ error: "Could not load scan history" }, 502);

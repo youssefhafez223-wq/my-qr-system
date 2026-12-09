@@ -139,3 +139,8 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 - Toppings are drawn after the flatten pass (`post`), so they never lower contrast. Darker always wins over looks: lighter sauce (rcap 62) made jsQR fail on the crop.
 - Verified: ZXing+jsQR in engine at 1400 and 2000, zxingcpp reads at 2000..300 px (also blurred), real UI flow OK for pizza, cake, a flower and an art style.
 - Known limits: 45-module (long) link gives a denser code; toppings are small because big light pieces break scanning; cake code is about 70% of width.
+
+### Scan IP column (Dec 9)
+- Each scan now stores the scanner's IP (`CF-Connecting-IP`) in `qr_scans.ip`; the dashboard "Recent Scan History" table has a new IP column.
+- Migration `20261209000000_qroma_scan_ip.sql` is applied on the PREVIEW Supabase only. Apply it on production before/at merge. Code falls back safely if the column is missing.
+- IPs are personal data: shown to the logged-in admin only.

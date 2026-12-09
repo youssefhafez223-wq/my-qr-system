@@ -1049,7 +1049,7 @@ function renderScanHistory() {
   table.className = "detailTable";
   const thead = document.createElement("thead");
   const head = document.createElement("tr");
-  ["QR Code", "Code", "Scanned At"].forEach(label => {
+  ["QR Code", "Code", "Scanned At", "IP"].forEach(label => {
     const th = document.createElement("th");
     th.textContent = label;
     head.appendChild(th);
@@ -1059,7 +1059,7 @@ function renderScanHistory() {
   const tbody = document.createElement("tbody");
   scanHistoryRows.forEach(row => {
     const tr = document.createElement("tr");
-    [qrTitles.get(row.code) || row.code, row.code, row.scanned_at ? new Date(row.scanned_at).toLocaleString() : "Unknown"].forEach(value => {
+    [qrTitles.get(row.code) || row.code, row.code, row.scanned_at ? new Date(row.scanned_at).toLocaleString() : "Unknown", row.ip || "—"].forEach(value => {
       const td = document.createElement("td");
       td.textContent = String(value);
       tr.appendChild(td);
