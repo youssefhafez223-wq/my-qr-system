@@ -1649,6 +1649,8 @@ async function lookupScannedCode() {
       result.textContent = "This QROMA code was not found.";
       return;
     }
+    const qrName = document.createElement("p");
+    qrName.textContent = "Name: " + (item.title || "Unnamed");
     const title = document.createElement("p");
     title.textContent = "Code: " + item.code;
     const destination = document.createElement("p");
@@ -1662,7 +1664,7 @@ async function lookupScannedCode() {
     edit.textContent = item.is_locked ? "QR is Locked" : "Edit Destination";
     edit.disabled = !!item.is_locked;
     edit.onclick = () => editQR(item);
-    result.append(title, destination, shopLine, edit);
+    result.append(qrName, title, destination, shopLine, edit);
   } catch (e) {
     alert(e.message);
   }
