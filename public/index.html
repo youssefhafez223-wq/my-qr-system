@@ -388,6 +388,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button onclick="openScanner()">Scan QR</button>
       <button onclick="openScanStats()">Total Scans</button>
       <button onclick="openNotes()">Notes</button>
+      <button onclick="openFeedback()">Feedback <span id="feedbackBadge" style="display:none;background:#d33;color:#fff;border-radius:10px;padding:1px 7px;font-size:12px"></span></button>
       <button onclick="openQRDesigner(currentQR || (qrItems[0] && qrItems[0].code))">QR Designer</button>
     </div>
   </div>
@@ -469,6 +470,13 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
     <h3 style="margin-top:24px">Recent Scan History (Last 100)</h3>
     <p class="subtitle">Only the 100 most recent scan records are kept. Older records are removed automatically as new scans arrive.</p>
     <div id="scanHistoryTable"></div>
+  </div>
+
+  <div id="feedbackPanel" class="panel hidden">
+    <button class="secondary" onclick="showSection('dashboardMain')">← Back to Dashboard</button>
+    <h2 style="margin-top:14px">Private Feedback</h2>
+    <p class="subtitle">Low-star ratings (1–3) sent privately by customers.</p>
+    <div id="feedbackList"></div>
   </div>
 
   <div id="notesPanel" class="panel hidden">
@@ -559,6 +567,11 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
     <input id="editShopAddress" autocomplete="street-address">
     <label for="editShopUrl">Shop URL</label>
     <input id="editShopUrl" type="url" inputmode="url" autocomplete="url">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input id="editShopSmart" type="checkbox" style="width:auto"> Smart review (stars first: 4–5 → Google, 1–3 → private feedback)</label>
+    <label for="editShopAlertPhone">Owner alert WhatsApp number (with country code, e.g. 2010xxxxxxxx)</label>
+    <input id="editShopAlertPhone" type="tel" inputmode="tel">
+    <label for="editShopAlertEmail">Owner alert email (optional)</label>
+    <input id="editShopAlertEmail" type="email">
     <div class="modalActions">
       <button class="secondary" onclick="closeEditShop()">Cancel</button>
       <button class="primary" id="saveEditShopButton" onclick="saveEditShop()">Save Changes</button>
@@ -661,7 +674,7 @@ async function login() {
 
     document.getElementById("dashboard").classList.remove("hidden");
 
-    await Promise.all([loadShops(), loadQR()]);
+    await Promise.all([loadShops(), loadQR()]); refreshFeedbackBadge();
     filterQRRows();
 
   } catch (e) {
@@ -699,7 +712,7 @@ async function restoreSession() {
     document.getElementById("loginPanel").classList.add("hidden");
     document.getElementById("dashboard").classList.remove("hidden");
 
-    await Promise.all([loadShops(), loadQR()]);
+    await Promise.all([loadShops(), loadQR()]); refreshFeedbackBadge();
     filterQRRows();
   } catch (error) {
     // Keep the saved session; a temporary network issue should not log the admin out.
@@ -1353,11 +1366,50 @@ function compareNamesDescending(a, b) {
 }
 
 function showSection(section) {
-  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel"].forEach(id => {
+  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel", "feedbackPanel"].forEach(id => {
     document.getElementById(id).classList.toggle("hidden", id !== section);
   });
   if (section !== "scannerPanel") stopScanner();
 }
+
+let feedbackShops = [];
+function escFb(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function refreshFeedbackBadge() {
+  try {
+    const rows = await api("/api/feedback");
+    const n = rows.filter(r => !r.is_read).length;
+    const b = document.getElementById("feedbackBadge");
+    b.textContent = n; b.style.display = n ? "inline-block" : "none";
+    return rows;
+  } catch (e) { return null; }
+}
+
+async function openFeedback() {
+  showSection("feedbackPanel");
+  const box = document.getElementById("feedbackList");
+  box.textContent = "Loading...";
+  try {
+    const [rows, shops] = await Promise.all([api("/api/feedback"), api("/api/stores")]);
+    feedbackShops = shops;
+    if (!rows.length) { box.innerHTML = "<p class='subtitle'>No feedback yet.</p>"; return; }
+    box.innerHTML = rows.map(r => {
+      const shop = shops.find(s => s.id === r.store_id) || {};
+      const when = new Date(r.created_at).toLocaleString();
+      const text = "Feedback (" + r.rating + "/5) - " + (shop.name || "") + ": " + (r.message || "");
+      const wa = shop.alert_phone ? "https://wa.me/" + String(shop.alert_phone).replace(/\D/g, "") + "?text=" + encodeURIComponent(text) : "";
+      return '<div class="panel" style="margin:10px 0;' + (r.is_read ? "opacity:.65" : "") + '"><b>' + escFb(shop.name || r.code) + "</b> · " + "★".repeat(r.rating) + " · <small>" + escFb(when) + "</small>" +
+        "<p>" + (escFb(r.message) || "<i>(no message)</i>") + "</p>" + (r.contact ? "<p>Contact: " + escFb(r.contact) + "</p>" : "") +
+        '<div class="modalActions" style="justify-content:flex-start">' +
+        (wa ? '<a class="secondary" style="padding:8px 12px" target="_blank" rel="noopener" href="' + wa + '">Send to owner (WhatsApp)</a>' : "") +
+        '<button class="secondary" onclick="markFeedback(\'' + r.id + "'," + (!r.is_read) + ')">' + (r.is_read ? "Mark unread" : "Mark read") + "</button>" +
+        '<button class="secondary" onclick="deleteFeedback(\'' + r.id + '\')">Delete</button></div></div>';
+    }).join("");
+    refreshFeedbackBadge();
+  } catch (e) { box.textContent = e.message; }
+}
+async function markFeedback(id, read) { try { await api("/api/feedback/" + id, "PATCH", { is_read: read }); openFeedback(); } catch (e) { alert(e.message); } }
+async function deleteFeedback(id) { if (!confirm("Delete this feedback?")) return; try { await api("/api/feedback/" + id, "DELETE"); openFeedback(); } catch (e) { alert(e.message); } }
 
 async function openShops() {
   showSection("shopsPanel");
@@ -1484,6 +1536,9 @@ function editShop(shop) {
   document.getElementById("editShopPhone").value = shop.phone || "";
   document.getElementById("editShopAddress").value = shop.address || "";
   document.getElementById("editShopUrl").value = shop.destination_url || "";
+  document.getElementById("editShopSmart").checked = !!shop.smart_review;
+  document.getElementById("editShopAlertPhone").value = shop.alert_phone || "";
+  document.getElementById("editShopAlertEmail").value = shop.alert_email || "";
   document.getElementById("editShopOverlay").classList.add("open");
 }
 
@@ -1505,7 +1560,10 @@ async function saveEditShop() {
   button.textContent = "Saving...";
   try {
     await api("/api/stores/" + encodeURIComponent(editingShopId), "PATCH", {
-      name, phone, address, destination_url
+      name, phone, address, destination_url,
+      smart_review: document.getElementById("editShopSmart").checked,
+      alert_phone: document.getElementById("editShopAlertPhone").value.trim(),
+      alert_email: document.getElementById("editShopAlertEmail").value.trim()
     });
     closeEditShop();
     await loadShops();

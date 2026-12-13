@@ -144,3 +144,10 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 - Each scan now stores the scanner's IP (`CF-Connecting-IP`) in `qr_scans.ip`; the dashboard "Recent Scan History" table has a new IP column.
 - Migration `20261209000000_qroma_scan_ip.sql` is applied on the PREVIEW Supabase only. Apply it on production before/at merge. Code falls back safely if the column is missing.
 - IPs are personal data: shown to the logged-in admin only.
+
+## Smart review + private feedback + owner alert (Dec 13)
+- Migration `20261213000000_qroma_smart_review.sql` (applied on PREVIEW only; apply on production at merge).
+- Per shop (Edit Shop): Smart review toggle, owner alert WhatsApp number, alert email.
+- `/r/<code>` shows stars page when ON: 4-5 -> Google URL, 1-3 -> private form -> `POST /feedback-submit` (rate limited 5/hour/IP).
+- Dashboard: Feedback panel + unread badge + wa.me button. Optional email via `RESEND_API_KEY` secret (+ `ALERT_FROM`).
+- Automatic WhatsApp/SMS needs a paid provider; not included.

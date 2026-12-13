@@ -65,6 +65,54 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
+    // Public: private feedback from the smart review page
+    if (url.pathname === "/feedback-submit" && request.method === "POST") {
+      const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+      try {
+        if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return reply({ error: "unavailable" }, 503);
+        const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
+        const h = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json", Accept: "application/json" };
+        const body = await request.json();
+        const code = String(body.code || "");
+        const rating = Number(body.rating);
+        if (!/^[a-zA-Z0-9_-]+$/.test(code) || !Number.isInteger(rating) || rating < 1 || rating > 3) return reply({ error: "invalid" }, 400);
+        const message = String(body.message || "").trim().slice(0, 1500) || null;
+        const contact = String(body.contact || "").trim().slice(0, 100) || null;
+        const ip = (request.headers.get("CF-Connecting-IP") || "").slice(0, 64) || null;
+        const qr = await (await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&is_active=eq.true&select=store_id&limit=1`, { headers: h })).json();
+        const storeId = qr[0] && qr[0].store_id;
+        if (!storeId) return reply({ error: "invalid" }, 400);
+        const shopRows = await (await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${storeId}&select=name,smart_review,alert_email&limit=1`, { headers: h })).json();
+        const shop = shopRows[0];
+        if (!shop || !shop.smart_review) return reply({ error: "invalid" }, 400);
+        if (ip) {
+          const since = new Date(Date.now() - 3600000).toISOString();
+          const recent = await (await fetch(`${supabaseUrl}/rest/v1/feedback?ip=eq.${encodeURIComponent(ip)}&created_at=gte.${encodeURIComponent(since)}&select=id&limit=6`, { headers: h })).json();
+          if (Array.isArray(recent) && recent.length >= 5) return reply({ error: "too_many" }, 429);
+        }
+        const ins = await fetch(`${supabaseUrl}/rest/v1/feedback`, { method: "POST", headers: { ...h, Prefer: "return=minimal" }, body: JSON.stringify({ store_id: storeId, code, rating, message, contact, ip }) });
+        if (!ins.ok) return reply({ error: "failed" }, 502);
+        // Optional email alert (only when a provider key is configured).
+        if (env.RESEND_API_KEY && shop.alert_email) {
+          const esc = t => String(t || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+          ctx.waitUntil(fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: env.ALERT_FROM || "QROMA <onboarding@resend.dev>",
+              to: [shop.alert_email],
+              subject: `Private feedback (${rating}/5) - ${shop.name}`,
+              html: `<p><b>${esc(shop.name)}</b> - ${rating}/5</p><p>${esc(message) || "(no message)"}</p><p>Contact: ${esc(contact) || "-"}</p>`
+            })
+          }).catch(e => console.error("Alert email failed:", e)));
+        }
+        return reply({ ok: true });
+      } catch (error) {
+        console.error("Feedback submit failed:", error);
+        return reply({ error: "failed" }, 400);
+      }
+    }
+
     // QR Redirect
     if (url.pathname.startsWith("/r/")) {
       const code = url.pathname.slice(3);
@@ -81,7 +129,7 @@ export default {
         const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
 
         const response = await fetch(
-          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active&limit=1`,
+          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active,store_id&limit=1`,
           {
             headers: {
               apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -131,6 +179,25 @@ export default {
             console.error("QR scan logging error:", error);
           })
         );
+
+        // Smart review: shops with it ON ask for stars first.
+        if (item.store_id) {
+          try {
+            const sr = await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(item.store_id)}&select=name,smart_review&limit=1`, {
+              headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, Accept: "application/json" }
+            });
+            if (sr.ok) {
+              const shop = (await sr.json())[0];
+              if (shop && shop.smart_review) {
+                return new Response(ratingPage(shop.name, code, destination.toString()), {
+                  headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+                });
+              }
+            }
+          } catch (error) {
+            console.error("Smart review lookup failed:", error);
+          }
+        }
 
         return Response.redirect(destination.toString(), 302);
       } catch {
@@ -295,7 +362,7 @@ export default {
       // Shop management
       if (url.pathname === "/api/stores" && request.method === "GET") {
         try {
-          const response = await fetch(`${supabaseUrl}/rest/v1/stores?select=id,name,slug,address,phone,destination_url,is_active,is_locked,created_at&order=name.asc`, { headers });
+          const response = await fetch(`${supabaseUrl}/rest/v1/stores?select=id,name,slug,address,phone,destination_url,is_active,is_locked,created_at,smart_review,alert_phone,alert_email&order=name.asc`, { headers });
           if (!response.ok) return json({ error: "Could not load shops" }, 502);
           return json(await response.json());
         } catch (error) {
@@ -380,6 +447,9 @@ export default {
             update.destination_url = destination.toString();
           }
           if (body.is_active !== undefined) update.is_active = Boolean(body.is_active);
+          if (body.smart_review !== undefined) update.smart_review = Boolean(body.smart_review);
+          if (body.alert_phone !== undefined) update.alert_phone = String(body.alert_phone || "").trim().slice(0, 30) || null;
+          if (body.alert_email !== undefined) update.alert_email = String(body.alert_email || "").trim().slice(0, 120) || null;
           if (Object.keys(update).length === 0) return json({ error: "Nothing to update" }, 400);
           const response = await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(id)}`, {
             method: "PATCH",
@@ -733,6 +803,33 @@ export default {
         }
       }
 
+      // Private feedback inbox (smart review).
+      if (url.pathname === "/api/feedback" && request.method === "GET") {
+        try {
+          const response = await fetch(`${supabaseUrl}/rest/v1/feedback?select=id,store_id,code,rating,message,contact,is_read,created_at&order=created_at.desc&limit=300`, { headers });
+          if (!response.ok) return json({ error: "Could not load feedback" }, 502);
+          return json(await response.json());
+        } catch (error) {
+          console.error("Load feedback failed:", error);
+          return json({ error: "Could not load feedback" }, 502);
+        }
+      }
+      if (url.pathname.startsWith("/api/feedback/") && ["PATCH", "DELETE"].includes(request.method)) {
+        try {
+          const id = decodeURIComponent(url.pathname.slice("/api/feedback/".length));
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid ID" }, 400);
+          const target = `${supabaseUrl}/rest/v1/feedback?id=eq.${encodeURIComponent(id)}`;
+          const response = request.method === "DELETE"
+            ? await fetch(target, { method: "DELETE", headers: { ...headers, Prefer: "return=minimal" } })
+            : await fetch(target, { method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify({ is_read: Boolean((await request.json()).is_read) }) });
+          if (!response.ok) return json({ error: "Could not update feedback" }, 502);
+          return json({ ok: true });
+        } catch (error) {
+          console.error("Update feedback failed:", error);
+          return json({ error: "Could not update feedback" }, 400);
+        }
+      }
+
       // Private admin notes linked to a shop, a QR code, or both.
       if (url.pathname === "/api/notes" && request.method === "GET") {
         try {
@@ -929,3 +1026,28 @@ export default {
     return new Response("Not Found", { status: 404 });
   }
 };
+
+
+function ratingPage(shopName, code, destination) {
+  const data = JSON.stringify({ code, destination }).replace(/</g, "\\u003c");
+  const name = String(shopName || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#f6f7fb;color:#1c1f2a;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{background:#fff;border-radius:20px;padding:28px 22px;width:min(92vw,400px);text-align:center;box-shadow:0 8px 30px #0001}
+h1{font-size:22px;margin:0 0 6px}p{color:#667;margin:6px 0 16px}
+.s{display:flex;justify-content:center;gap:6px;direction:ltr}.s button{background:none;border:0;font-size:46px;cursor:pointer;color:#d5d8e0;padding:0 2px}.s button.on{color:#f5b301}
+textarea,input{width:100%;box-sizing:border-box;border:1px solid #d5d8e0;border-radius:12px;padding:12px;font:inherit;margin-top:10px}
+.b{margin-top:14px;width:100%;border:0;border-radius:12px;background:#1c1f2a;color:#fff;padding:14px;font:inherit;font-size:16px;cursor:pointer}.hide{display:none}</style></head>
+<body><div class="c"><div id="a"><h1>${name}</h1><p>رأيك يهمنا، قيّم تجربتك</p><div class="s" id="st"></div></div>
+<div id="f" class="hide"><h1>آسفين على التجربة</h1><p>اكتب لنا إيه اللي حصل وهنتصرف فوراً. رأيك ده يوصل لصاحب المكان بس.</p>
+<textarea id="m" rows="4" maxlength="1500" placeholder="ملاحظتك"></textarea><input id="t" maxlength="100" placeholder="رقمك أو إيميلك (اختياري) عشان نرد عليك">
+<button class="b" id="go">إرسال</button></div>
+<div id="d" class="hide"><h1>شكراً لك 🙏</h1><p>وصلت ملاحظتك لصاحب المكان.</p></div></div>
+<script>const D=${data};let r=0;const st=document.getElementById("st");
+for(let i=1;i<=5;i++){const b=document.createElement("button");b.textContent="★";b.setAttribute("aria-label",i+" stars");
+b.onclick=()=>{r=i;[...st.children].forEach((x,j)=>x.classList.toggle("on",j<i));
+setTimeout(()=>{if(i>=4){location.href=D.destination}else{document.getElementById("a").classList.add("hide");document.getElementById("f").classList.remove("hide")}},350)};st.appendChild(b)}
+document.getElementById("go").onclick=async()=>{const g=document.getElementById("go");g.disabled=true;
+try{const x=await fetch("/feedback-submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:D.code,rating:r,message:document.getElementById("m").value,contact:document.getElementById("t").value})});
+if(!x.ok)throw 0;document.getElementById("f").classList.add("hide");document.getElementById("d").classList.remove("hide")}catch(e){g.disabled=false;alert("حصلت مشكلة، حاول تاني")}}</script></body></html>`;
+}
