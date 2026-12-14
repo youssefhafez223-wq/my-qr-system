@@ -9,9 +9,40 @@ export class LoginRateLimiter extends DurableObject {
           id INTEGER PRIMARY KEY CHECK (id = 1),
           failed_attempts INTEGER NOT NULL DEFAULT 0,
           locked_until INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS feedback_rate_state (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          window_started INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0
         )
       `);
     });
+  }
+
+  async checkFeedback() {
+    const now = Date.now();
+    const windowMs = 10 * 60 * 1000;
+    const maxAttempts = 20;
+    const rows = this.ctx.storage.sql.exec(
+      "SELECT window_started, attempts FROM feedback_rate_state WHERE id = 1"
+    ).toArray();
+    const state = rows[0];
+    if (!state || now - state.window_started >= windowMs) {
+      this.ctx.storage.sql.exec(
+        `INSERT INTO feedback_rate_state (id, window_started, attempts)
+         VALUES (1, ?, 1)
+         ON CONFLICT(id) DO UPDATE SET window_started = excluded.window_started, attempts = 1`,
+        now
+      );
+      return { allowed: true, retryAfter: 0 };
+    }
+    if (state.attempts >= maxAttempts) {
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil((state.window_started + windowMs - now) / 1000)) };
+    }
+    this.ctx.storage.sql.exec(
+      "UPDATE feedback_rate_state SET attempts = attempts + 1 WHERE id = 1"
+    );
+    return { allowed: true, retryAfter: 0 };
   }
 
   async check(passwordIsValid) {
@@ -203,6 +234,12 @@ export default {
         const qrRows = await qrResponse.json();
         const qr = qrRows[0];
         if (!qr || !qr.is_active || !qr.smart_review_enabled) return json({ error: "صفحة التقييم غير متاحة" }, 404);
+        const origin = request.headers.get("Origin");
+        if (origin && origin !== url.origin) return json({ error: "طلب غير صالح" }, 403);
+        if (String(body.website || "").trim()) return json({ success: true });
+        const feedbackGuard = env.LOGIN_GUARD.getByName("feedback-" + code);
+        const rateDecision = await feedbackGuard.checkFeedback();
+        if (!rateDecision.allowed) return json({ error: "تم استلام عدد كبير من الملاحظات لهذا الكود. حاول بعد قليل." }, 429);
         const saveResponse = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback`, {
           method: "POST", headers: { ...headers, Prefer: "return=minimal" },
           body: JSON.stringify({ code, rating, message, customer_name: customerName || null, customer_phone: customerPhone || null })
