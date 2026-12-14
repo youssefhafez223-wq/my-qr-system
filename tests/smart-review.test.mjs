@@ -76,7 +76,7 @@ test("Smart Review safely embeds a destination URL in inline JavaScript", async 
   };
   const instance = vm.runInNewContext(source + "\nworker;", sandbox);
   const pending = [];
-  const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
+  const response = await instance.fetch(new Request("https://preview.example/r/test"), { SUPABASE_URL: "https://supabase.example", SUPABASE_SERVICE_ROLE_KEY: "test-key" }, { waitUntil: p => pending.push(p) });
   const html = await response.text();
   await Promise.all(pending);
   assert.equal(response.status, 200);
@@ -97,7 +97,7 @@ test("Smart Review OFF preserves the existing 302 redirect", async () => {
       : new Response(JSON.stringify([{ destination_url: "https://example.com/review", is_active: true, smart_review_enabled: false }]), { status: 200 })
   };
   const instance = vm.runInNewContext(source + "\nworker;", sandbox);
-  const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
+  const response = await instance.fetch(new Request("https://preview.example/r/test"), { SUPABASE_URL: "https://supabase.example", SUPABASE_SERVICE_ROLE_KEY: "test-key" }, { waitUntil: p => pending.push(p) });
   await Promise.all(pending);
   assert.equal(response.status, 302);
   assert.equal(response.headers.get("Location"), "https://example.com/review");
