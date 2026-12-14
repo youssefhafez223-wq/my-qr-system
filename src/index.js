@@ -498,36 +498,73 @@ export default {
       // Shop and QR reporting in Africa/Cairo local time.
       if (url.pathname === "/api/reports" && request.method === "GET") {
         try {
-          const [qrResponse, scansResponse, feedbackResponse, storesResponse] = await Promise.all([
+          const fetchPagedRows = async (resource, maxRows = 10000) => {
+            const rows = [];
+            for (let offset = 0; offset < maxRows; offset += 1000) {
+              const pageResponse = await fetch(`${supabaseUrl}/rest/v1/${resource}`, {
+                headers: { ...headers, Range: `${offset}-${offset + 999}`, "Range-Unit": "items" }
+              });
+              if (!pageResponse.ok) throw new Error(`Could not read ${resource}: ${pageResponse.status}`);
+              const page = await pageResponse.json();
+              rows.push(...page);
+              if (page.length < 1000) break;
+            }
+            return rows;
+          };
+          const [qrResponse, storesResponse, statsResponse, scans, feedback] = await Promise.all([
             fetch(`${supabaseUrl}/rest/v1/qr_codes?select=code,title,store_id,is_active&deleted_at=is.null&limit=1000`, { headers }),
-            fetch(`${supabaseUrl}/rest/v1/qr_scans?select=code,scanned_at&order=scanned_at.desc&limit=10000`, { headers }),
-            fetch(`${supabaseUrl}/rest/v1/qroma_feedback?select=code,rating,is_read,created_at&limit=10000`, { headers }),
-            fetch(`${supabaseUrl}/rest/v1/stores?select=id,name&limit=1000`, { headers })
+            fetch(`${supabaseUrl}/rest/v1/stores?select=id,name&limit=1000`, { headers }),
+            fetch(`${supabaseUrl}/rest/v1/qr_scan_stats?select=code,scan_count,last_scanned_at&limit=1000`, { headers }),
+            fetchPagedRows("qr_scans?select=id,code,scanned_at&order=scanned_at.desc,id.desc"),
+            fetchPagedRows("qroma_feedback?select=code,rating,is_read,created_at&order=created_at.desc")
           ]);
-          if (!qrResponse.ok || !scansResponse.ok || !feedbackResponse.ok) return json({ error: "Could not build QROMA report" }, 502);
-          const [qrs, scans, feedback] = await Promise.all([qrResponse.json(), scansResponse.json(), feedbackResponse.json()]);
+          if (!qrResponse.ok) return json({ error: "Could not load QR codes for report" }, 502);
+          const qrs = await qrResponse.json();
           const shops = storesResponse.ok ? await storesResponse.json() : [];
-          const qrMap = Object.fromEntries(qrs.map(q => [q.code, q]));
+          const stats = statsResponse.ok ? await statsResponse.json() : [];
           const shopMap = Object.fromEntries(shops.map(shop => [shop.id, shop.name]));
-          const counts = new Map();
+          const statMap = Object.fromEntries(stats.map(row => [row.code, Number(row.scan_count) || 0]));
+          const historyCounts = new Map();
           const hours = new Array(24).fill(0);
           const days = new Array(7).fill(0);
           const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" });
           const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "long" });
           for (const scan of scans) {
-            counts.set(scan.code, (counts.get(scan.code) || 0) + 1);
+            historyCounts.set(scan.code, (historyCounts.get(scan.code) || 0) + 1);
             const date = new Date(scan.scanned_at);
             if (!Number.isNaN(date.getTime())) {
-              const hour = Number(hourFmt.format(date)); if (hour >= 0 && hour < 24) hours[hour]++;
+              const hour = Number(hourFmt.format(date));
+              if (hour >= 0 && hour < 24) hours[hour]++;
               const day = dayFmt.format(date);
               const dayIndex = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].indexOf(day);
               if (dayIndex >= 0) days[dayIndex]++;
             }
           }
-          const qrStats = qrs.map(q => ({ code: q.code, title: q.title || q.code, shop_name: shopMap[q.store_id] || "", is_active: q.is_active, scans: counts.get(q.code) || 0 })).sort((a,b) => b.scans-a.scans);
-          const busiestHour = Math.max(...hours) ? { hour: hours.indexOf(Math.max(...hours)), scans: Math.max(...hours) } : null;
-          const busiestDay = Math.max(...days) ? { day: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][days.indexOf(Math.max(...days))], scans: Math.max(...days) } : null;
-          return json({ timezone: "Africa/Cairo", scan_rows_counted: scans.length, qr_stats: qrStats, busiest_hour: busiestHour, busiest_day: busiestDay, feedback: { total: feedback.length, unread: feedback.filter(row => !row.is_read).length, low_ratings: feedback.length, by_code: feedback.reduce((acc,row) => { acc[row.code]=(acc[row.code]||0)+1; return acc; }, {}) } });
+          const qrStats = qrs.map(q => ({
+            code: q.code,
+            title: q.title || q.code,
+            shop_name: shopMap[q.store_id] || "",
+            is_active: q.is_active,
+            scans: Object.prototype.hasOwnProperty.call(statMap, q.code) ? statMap[q.code] : (historyCounts.get(q.code) || 0)
+          })).sort((a, b) => b.scans - a.scans);
+          const busiestHourCount = Math.max(...hours);
+          const busiestDayCount = Math.max(...days);
+          const busiestHour = busiestHourCount ? { hour: hours.indexOf(busiestHourCount), scans: busiestHourCount } : null;
+          const busiestDay = busiestDayCount ? { day: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][days.indexOf(busiestDayCount)], scans: busiestDayCount } : null;
+          return json({
+            timezone: "Africa/Cairo",
+            scan_rows_counted: scans.length,
+            scan_history_capped: scans.length >= 10000,
+            qr_stats: qrStats,
+            busiest_hour: busiestHour,
+            busiest_day: busiestDay,
+            feedback: {
+              total: feedback.length,
+              unread: feedback.filter(row => !row.is_read).length,
+              low_ratings: feedback.length,
+              by_code: feedback.reduce((acc, row) => { acc[row.code] = (acc[row.code] || 0) + 1; return acc; }, {})
+            }
+          });
         } catch (error) {
           console.error("Build report failed:", error);
           return json({ error: "Could not build QROMA report" }, 502);
