@@ -88,26 +88,30 @@ export class LoginRateLimiter extends DurableObject {
 }
 
 
-function smartReviewPage(code) {
+function smartReviewPage(code, destinationUrl) {
   const safeCode = JSON.stringify(code);
+  const safeDestination = JSON.stringify(destinationUrl);
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قيّم تجربتك</title>
   <style>
   *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#101014;color:#fff;font-family:Arial,sans-serif;display:grid;place-items:center;padding:20px}
   .card{width:min(100%,430px);background:#1b1b22;border:1px solid #383842;border-radius:18px;padding:26px;text-align:center}
-  h1{font-size:24px;margin:4px 0 10px;color:#f4c542}p{color:#c9c9ce;line-height:1.7}.stars{display:flex;justify-content:center;gap:8px;direction:ltr;margin:24px 0}
-  .stars button{font-size:36px;background:#30303a;color:#777;border:0;border-radius:10px;padding:8px 10px;cursor:pointer}.stars button.selected{color:#f4c542}
+  h1{font-size:24px;margin:4px 0 10px;color:#f4c542}p{color:#c9c9ce;line-height:1.7}.stars{display:flex;justify-content:center;gap:8px;direction:ltr;margin:18px 0}
+  .stars button{font-size:32px;background:#30303a;color:#777;border:0;border-radius:10px;padding:8px 10px;cursor:pointer}.stars button.selected{color:#f4c542}
+  .reviewLink{display:block;margin:18px 0;padding:14px;background:#f4c542;color:#111;border-radius:9px;text-decoration:none;font-weight:bold}
   input,textarea{width:100%;margin:8px 0;padding:13px;background:#111;color:#fff;border:1px solid #444;border-radius:8px;font:inherit}
   textarea{min-height:110px;resize:vertical}button.send{width:100%;padding:13px;background:#f4c542;color:#111;border:0;border-radius:8px;font-weight:bold;font-size:16px;cursor:pointer}
   #complaint{display:none;text-align:right}#status{min-height:24px;color:#f4c542}
-  </style><main class="card"><h1>رأيك يهمنا</h1><p>قيّم تجربتك معانا، تقييمك هيساعدنا نحسّن الخدمة.</p>
-  <div class="stars" aria-label="اختار التقييم">${[1,2,3,4,5].map(n=>`<button type="button" data-rating="${n}" aria-label="${n} نجوم">★</button>`).join("")}</div>
-  <section id="complaint"><h2>إيه اللي نقدر نحسّنه؟</h2><p>ملاحظتك هتوصل لإدارة المكان بشكل خاص.</p>
-  <form id="feedbackForm"><input id="website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none"><input id="customerName" maxlength="100" placeholder="الاسم (اختياري)"><input id="customerPhone" maxlength="30" inputmode="tel" placeholder="رقم الهاتف (اختياري)"><textarea id="message" maxlength="3000" required placeholder="اكتب ملاحظتك هنا"></textarea><button class="send" type="submit">إرسال الملاحظة</button></form></section>
+  </style><main class="card"><h1>رأيك يهمنا</h1><p>لو حابب تشارك تجربتك علنًا، تقدر تفتح رابط التقييم في أي وقت.</p>
+  <a id="publicReviewLink" class="reviewLink" target="_blank" rel="noopener noreferrer">افتح رابط التقييم العام</a>
+  <p>وتقدر كمان تقيّم تجربتك هنا بشكل اختياري:</p>
+  <div class="stars" aria-label="تقييم اختياري"><button type="button" data-rating="1" aria-label="نجمة واحدة">★</button><button type="button" data-rating="2" aria-label="نجمتان">★</button><button type="button" data-rating="3" aria-label="ثلاث نجوم">★</button><button type="button" data-rating="4" aria-label="أربع نجوم">★</button><button type="button" data-rating="5" aria-label="خمس نجوم">★</button></div>
+  <section id="complaint"><h2>تحب تبعتلنا ملاحظة خاصة؟</h2><p>الملاحظة دي هتوصل لإدارة المكان بشكل خاص، ورابط التقييم العام يفضل متاح ليك.</p>
+  <form id="feedbackForm"><input id="website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none"><input id="customerName" maxlength="100" placeholder="الاسم (اختياري)"><input id="customerPhone" maxlength="30" inputmode="tel" placeholder="رقم الهاتف (اختياري)"><textarea id="message" maxlength="3000" required placeholder="اكتب ملاحظتك هنا"></textarea><button class="send" type="submit">إرسال الملاحظة الخاصة</button></form></section>
   <p id="status" role="status"></p></main>
   <script>
-  const code=${safeCode};let chosen=0;const stars=[...document.querySelectorAll("[data-rating]")];
-  stars.forEach(b=>b.addEventListener("click",()=>{chosen=Number(b.dataset.rating);stars.forEach(x=>x.classList.toggle("selected",Number(x.dataset.rating)<=chosen));if(chosen>=3){location.href="/r/"+encodeURIComponent(code)+"?review=complete"}else{document.getElementById("complaint").style.display="block";document.getElementById("status").textContent=""}}));
-  document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const status=document.getElementById("status");const message=document.getElementById("message").value.trim();if(!message){status.textContent="اكتب ملاحظتك الأول.";return}try{const r=await fetch("/api/public/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,rating:chosen,message,website:document.getElementById("website").value,customer_name:document.getElementById("customerName").value.trim(),customer_phone:document.getElementById("customerPhone").value.trim()})});const d=await r.json();if(!r.ok)throw new Error(d.error||"تعذّر الإرسال");document.getElementById("feedbackForm").reset();document.getElementById("complaint").style.display="none";status.textContent="شكراً ليك، ملاحظتك وصلت بشكل خاص."}catch(err){status.textContent=err.message}});
+  const code=${safeCode};const reviewUrl=${safeDestination};let chosen=0;document.getElementById("publicReviewLink").href=reviewUrl;const stars=[...document.querySelectorAll("[data-rating]")];
+  stars.forEach(b=>b.addEventListener("click",()=>{chosen=Number(b.dataset.rating);stars.forEach(x=>x.classList.toggle("selected",Number(x.dataset.rating)<=chosen));const complaint=document.getElementById("complaint");const status=document.getElementById("status");if(chosen<=2){complaint.style.display="block";status.textContent="";}else{complaint.style.display="none";status.textContent="شكراً ليك. رابط التقييم العام موجود فوق وتقدر تستخدمه لو حابب.";}}));
+  document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const status=document.getElementById("status");const message=document.getElementById("message").value.trim();if(!message){status.textContent="اكتب ملاحظتك الأول.";return}try{const r=await fetch("/api/public/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,rating:chosen,message,website:document.getElementById("website").value,customer_name:document.getElementById("customerName").value.trim(),customer_phone:document.getElementById("customerPhone").value.trim()})});const d=await r.json();if(!r.ok)throw new Error(d.error||"تعذّر الإرسال");document.getElementById("feedbackForm").reset();document.getElementById("complaint").style.display="none";status.textContent="شكراً ليك، ملاحظتك وصلت بشكل خاص. رابط التقييم العام ما زال متاحاً فوق."}catch(err){status.textContent=err.message}});
   </script></html>`;
 }
 
@@ -168,34 +172,26 @@ export default {
           return new Response("Invalid destination", { status: 400 });
         }
 
-        // Do not count the post-rating redirect as a second scan.
-        if (url.searchParams.get("review") !== "complete") {
-          // Record QR scan in the background
-          ctx.waitUntil(
-            fetch(
-              `${supabaseUrl}/rest/v1/qr_scans`,
-            {
-              method: "POST",
-              headers: {
-                apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-                Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-                "Content-Type": "application/json",
-                Prefer: "return=minimal"
-              },
-              body: JSON.stringify({ code })
-            }
-          ).then(response => {
-            if (!response.ok) {
-              console.error("QR scan logging failed:", response.status);
-            }
-            }).catch(error => {
-              console.error("QR scan logging error:", error);
-            })
-          );
-        }
+        // Record one scan when the QR opens.
+        ctx.waitUntil(
+          fetch(supabaseUrl + "/rest/v1/qr_scans", {
+            method: "POST",
+            headers: {
+              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+              Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal"
+            },
+            body: JSON.stringify({ code })
+          }).then(response => {
+            if (!response.ok) console.error("QR scan logging failed:", response.status);
+          }).catch(error => {
+            console.error("QR scan logging error:", error);
+          })
+        );
 
-        if (item.smart_review_enabled && url.searchParams.get("review") !== "complete") {
-          return new Response(smartReviewPage(code), {
+        if (item.smart_review_enabled) {
+          return new Response(smartReviewPage(code, destination.toString()), {
             status: 200,
             headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
           });
