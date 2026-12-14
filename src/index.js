@@ -543,10 +543,22 @@ export default {
           const qrStats = qrs.map(q => ({
             code: q.code,
             title: q.title || q.code,
+            store_id: q.store_id || null,
             shop_name: shopMap[q.store_id] || "",
             is_active: q.is_active,
             scans: Object.prototype.hasOwnProperty.call(statMap, q.code) ? statMap[q.code] : (historyCounts.get(q.code) || 0)
           })).sort((a, b) => b.scans - a.scans);
+          const feedbackByCode = feedback.reduce((acc, row) => { acc[row.code] = (acc[row.code] || 0) + 1; return acc; }, {});
+          const shopTotals = new Map();
+          for (const qr of qrStats) {
+            const key = qr.store_id || "__unassigned";
+            if (!shopTotals.has(key)) shopTotals.set(key, { shop_name: qr.shop_name || "Unassigned", qr_count: 0, scans: 0, feedback: 0 });
+            const shop = shopTotals.get(key);
+            shop.qr_count++;
+            shop.scans += qr.scans;
+            shop.feedback += feedbackByCode[qr.code] || 0;
+          }
+          const shopStats = [...shopTotals.values()].sort((a, b) => b.scans - a.scans);
           const busiestHourCount = Math.max(...hours);
           const busiestDayCount = Math.max(...days);
           const busiestHour = busiestHourCount ? { hour: hours.indexOf(busiestHourCount), scans: busiestHourCount } : null;
@@ -556,13 +568,14 @@ export default {
             scan_rows_counted: scans.length,
             scan_history_capped: scans.length >= 10000,
             qr_stats: qrStats,
+            shop_stats: shopStats,
             busiest_hour: busiestHour,
             busiest_day: busiestDay,
             feedback: {
               total: feedback.length,
               unread: feedback.filter(row => !row.is_read).length,
               low_ratings: feedback.length,
-              by_code: feedback.reduce((acc, row) => { acc[row.code] = (acc[row.code] || 0) + 1; return acc; }, {})
+              by_code: feedbackByCode
             }
           });
         } catch (error) {
