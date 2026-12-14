@@ -365,6 +365,8 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button onclick="openScanner()">Scan QR</button>
       <button onclick="openScanStats()">Total Scans</button>
       <button onclick="openNotes()">Notes</button>
+      <button onclick="openFeedback()">Private Feedback</button>
+      <button onclick="openReports()">Reports</button>
       <button onclick="openTrash()">Recycle Bin</button>
     </div>
   </div>
@@ -472,6 +474,31 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
     <div id="notesList"></div>
   </div>
 
+  <div id="feedbackPanel" class="panel hidden">
+    <button class="secondary" onclick="showSection('dashboardMain')">← Back to Dashboard</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px">
+      <div><h2>Private Feedback</h2><p class="subtitle" style="margin:5px 0 0">Low ratings and customer complaints, grouped by shop or QR code.</p></div>
+      <button class="secondary" onclick="loadFeedback()">Refresh</button>
+    </div>
+    <div class="searchField"><span aria-hidden="true">⌕</span><input id="feedbackSearch" type="search" placeholder="Search feedback, customer, shop, or QR..." oninput="loadFeedback()" autocomplete="off"></div>
+    <div id="feedbackMessage" class="subtitle"></div>
+    <div id="feedbackList"></div>
+  </div>
+
+  <div id="reportsPanel" class="panel hidden">
+    <button class="secondary" onclick="showSection('dashboardMain')">← Back to Dashboard</button>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px">
+      <div><h2>QROMA Reports</h2><p class="subtitle" style="margin:5px 0 0">Scan and feedback summary using Africa/Cairo time.</p></div>
+      <button class="secondary" onclick="loadReports()">Refresh</button>
+    </div>
+    <div id="reportSummary" class="statsGrid"></div>
+    <div class="searchField"><span aria-hidden="true">⌕</span><input id="reportSearch" type="search" placeholder="Filter report by shop or QR..." oninput="renderReportRows()" autocomplete="off"></div>
+    <div id="reportDetails"></div>
+    <p class="subtitle" style="margin-top:14px">Scan activity is calculated from the most recent 10,000 scan records returned by the database.</p>
+    <div class="navActions"><button class="secondary" onclick="copyReport()">Copy Report</button><button class="success" onclick="shareReportWhatsApp()">WhatsApp Report</button></div>
+    <div id="reportMessage" class="subtitle"></div>
+  </div>
+
   <div id="scannerPanel" class="panel hidden">
     <h2>Scan QROMA QR</h2>
     <p>Scan a printed QROMA code to find it and edit its destination.</p>
@@ -545,6 +572,19 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
   </div>
 </div>
 
+<div id="smartReviewOverlay" class="editQrOverlay" role="dialog" aria-modal="true" aria-labelledby="smartReviewHeading">
+  <div class="noteModal">
+    <h2 id="smartReviewHeading">Smart Review Settings</h2>
+    <p class="subtitle">This setting applies only to the selected QR code. It can be changed at any time.</p>
+    <div id="smartReviewCodeLabel" class="subtitle"></div>
+    <label style="display:flex;align-items:center;gap:10px;margin:12px 0"><input id="smartReviewEnabled" type="checkbox" style="width:20px;height:20px;margin:0"> Enable Smart Review for this QR</label>
+    <label for="smartReviewEmail">Optional Resend alert email</label>
+    <input id="smartReviewEmail" type="email" placeholder="name@example.com" autocomplete="email">
+    <p class="subtitle">Email alerts require RESEND_API_KEY and a verified sender configured on the Worker.</p>
+    <div class="modalActions"><button class="secondary" onclick="closeSmartReview()">Cancel</button><button class="primary" onclick="saveSmartReview()">Save Settings</button></div>
+  </div>
+</div>
+
 <div id="noteOverlay" class="editQrOverlay" role="dialog" aria-modal="true" aria-labelledby="noteHeading">
   <div class="noteModal">
     <h2 id="noteHeading">Add Note</h2>
@@ -578,6 +618,9 @@ let notes = [];
 let noteTarget = null;
 let selectedScanCodes = new Set();
 let scanHistoryRows = [];
+let editingSmartReviewCode = null;
+let feedbackItems = [];
+let reportData = null;
 
 async function api(path, method = "GET", body = null) {
 
@@ -814,6 +857,13 @@ async function loadQR() {
       deleteBtn.disabled = !!item.is_locked;
       deleteBtn.title = item.is_locked ? "Unlock this QR code to delete it" : "Delete QR code and its scan history";
       deleteBtn.onclick = () => deleteQR(item.code);
+      const smartReviewBtn = document.createElement("button");
+      smartReviewBtn.className = item.smart_review_enabled ? "success" : "secondary";
+      smartReviewBtn.textContent = item.smart_review_enabled ? "Smart Review: ON" : "Smart Review: OFF";
+      smartReviewBtn.disabled = !!item.is_locked || item.smart_review_schema_ready === false;
+      smartReviewBtn.title = item.is_locked ? "Unlock this QR code to change Smart Review" : (item.smart_review_schema_ready === false ? "Apply the Smart Review database migration first" : "Configure Smart Review for this QR code");
+      smartReviewBtn.onclick = () => openSmartReview(item.code);
+
       const lockBtn = document.createElement("button");
       lockBtn.type = "button";
       lockBtn.className = "lockButton";
@@ -821,7 +871,7 @@ async function loadQR() {
       lockBtn.title = item.is_locked ? "Unlock QR code" : "Lock QR code";
       lockBtn.setAttribute("aria-label", lockBtn.title);
       lockBtn.onclick = () => setQrLock(item.code, !!item.is_locked);
-      actions.append(qrBtn, editBtn, toggleBtn, deleteBtn, lockBtn);
+      actions.append(qrBtn, editBtn, toggleBtn, deleteBtn, smartReviewBtn, lockBtn);
       tr.append(name, destination, status, actions);
       list.appendChild(tr);
     });
@@ -1386,12 +1436,169 @@ async function deleteNote(item) {
   } catch (e) { alert(e.message); }
 }
 
+
+function escapeFeedbackText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+}
+
+function openSmartReview(code) {
+  const item = qrItems.find(row => row.code === code);
+  if (!item) return;
+  if (item.is_locked) return alert("Unlock this QR code before changing its settings.");
+  if (item.smart_review_schema_ready === false) return alert("Smart Review database migration is not applied yet. Existing QR settings have not been changed.");
+  editingSmartReviewCode = code;
+  document.getElementById("smartReviewCodeLabel").textContent = "QR: " + (item.title || code) + " (" + code + ")";
+  document.getElementById("smartReviewEnabled").checked = !!item.smart_review_enabled;
+  document.getElementById("smartReviewEmail").value = item.review_alert_email || "";
+  document.getElementById("smartReviewOverlay").classList.add("open");
+}
+function closeSmartReview() {
+  document.getElementById("smartReviewOverlay").classList.remove("open");
+  editingSmartReviewCode = null;
+}
+async function saveSmartReview() {
+  if (!editingSmartReviewCode) return;
+  const enabled = document.getElementById("smartReviewEnabled").checked;
+  const review_alert_email = document.getElementById("smartReviewEmail").value.trim();
+  try {
+    await api("/api/qr/" + encodeURIComponent(editingSmartReviewCode) + "/smart-review", "PATCH", { enabled, review_alert_email });
+    closeSmartReview();
+    await loadQR();
+    document.getElementById("message").textContent = "Smart Review settings saved.";
+  } catch (e) { alert(e.message); }
+}
+
+async function openFeedback() {
+  showSection("feedbackPanel");
+  await loadFeedback();
+}
+async function loadFeedback() {
+  const list = document.getElementById("feedbackList");
+  if (!list) return;
+  const query = document.getElementById("feedbackSearch")?.value || "";
+  try {
+    const data = await api("/api/feedback?q=" + encodeURIComponent(query));
+    feedbackItems = Array.isArray(data) ? data : [];
+    const groups = new Map();
+    feedbackItems.forEach(item => {
+      const group = item.store_name || item.qr_title || item.code;
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(item);
+    });
+    list.innerHTML = "";
+    if (!feedbackItems.length) {
+      list.innerHTML = '<p class="subtitle">No private feedback found.</p>';
+      document.getElementById("feedbackMessage").textContent = "";
+      return;
+    }
+    document.getElementById("feedbackMessage").textContent = feedbackItems.filter(item => !item.is_read).length + " unread feedback item(s).";
+    for (const [group, items] of groups) {
+      const section = document.createElement("section");
+      section.className = "panel";
+      const heading = document.createElement("h3");
+      heading.textContent = group;
+      section.appendChild(heading);
+      items.forEach(item => {
+        const card = document.createElement("article");
+        card.style.cssText = "background:#111118;border:1px solid #383842;border-radius:10px;padding:14px;margin-top:12px";
+        const meta = document.createElement("p");
+        meta.className = "subtitle";
+        meta.style.margin = "0 0 8px";
+        meta.textContent = item.qr_title + " · " + item.code + " · " + item.rating + "/5 · " + new Date(item.created_at).toLocaleString();
+        const message = document.createElement("p");
+        message.style.cssText = "white-space:pre-wrap;line-height:1.6;margin:8px 0";
+        message.textContent = item.message;
+        const customer = document.createElement("p");
+        customer.className = "subtitle";
+        customer.textContent = [item.customer_name, item.customer_phone].filter(Boolean).join(" · ") || "Customer details not provided";
+        const actions = document.createElement("div");
+        actions.className = "navActions";
+        actions.innerHTML = '<button class="secondary" onclick="setFeedbackRead(\'' + item.id + '\',' + (!item.is_read) + ')">' + (item.is_read ? "Mark Unread" : "Mark Read") + '</button><button class="success" onclick="openFeedbackWhatsApp(\'' + item.id + '\')">WhatsApp / Resend</button><button class="danger" onclick="deleteFeedback(\'' + item.id + '\')">Delete</button>';
+        card.append(meta, message, customer, actions);
+        section.appendChild(card);
+      });
+      list.appendChild(section);
+    }
+  } catch (e) {
+    document.getElementById("feedbackMessage").textContent = e.message;
+  }
+}
+async function setFeedbackRead(id, is_read) {
+  try { await api("/api/feedback/" + encodeURIComponent(id), "PATCH", { is_read }); await loadFeedback(); }
+  catch (e) { alert(e.message); }
+}
+async function deleteFeedback(id) {
+  if (!confirm("Delete this feedback permanently?")) return;
+  try { await api("/api/feedback/" + encodeURIComponent(id), "DELETE"); await loadFeedback(); }
+  catch (e) { alert(e.message); }
+}
+function openFeedbackWhatsApp(id) {
+  const item = feedbackItems.find(row => row.id === id);
+  if (!item) return;
+  let phone = String(item.customer_phone || "").replace(/[^0-9]/g, "");
+  if (!phone) phone = String(prompt("Enter the customer's WhatsApp number, including country code:") || "").replace(/[^0-9]/g, "");
+  if (!phone) return;
+  const text = "Hello " + (item.customer_name || "") + ", thank you for your feedback. We received your message about QR " + item.code + ": " + item.message;
+  window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent(text), "_blank", "noopener");
+}
+
+async function openReports() {
+  showSection("reportsPanel");
+  await loadReports();
+}
+async function loadReports() {
+  try {
+    reportData = await api("/api/reports");
+    const summary = document.getElementById("reportSummary");
+    const details = document.getElementById("reportDetails");
+    const totalScans = reportData.qr_stats.reduce((sum, item) => sum + item.scans, 0);
+    summary.innerHTML = '<div class="statCard"><div><strong>' + totalScans.toLocaleString() + '</strong><span>Scans counted</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.total + '</strong><span>Private feedback</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.unread + '</strong><span>Unread feedback</span></div></div>';
+    const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00 (" + reportData.busiest_hour.scans + ")" : "No data";
+    const day = reportData.busiest_day ? reportData.busiest_day.day + " (" + reportData.busiest_day.scans + ")" : "No data";
+    details.innerHTML = '<div class="panel"><p>Busiest hour (Cairo): <strong>' + hour + '</strong></p><p>Busiest day: <strong>' + day + '</strong></p><p>Time zone: Africa/Cairo</p></div><h3>Shop Summary</h3><div id="reportShopTable" style="overflow-x:auto"></div><h3 style="margin-top:20px">QR Breakdown</h3><div id="reportQrTable" style="overflow-x:auto"></div>';
+    renderReportRows();
+    document.getElementById("reportMessage").textContent = "Report built from " + reportData.scan_rows_counted.toLocaleString() + " most recent scan records.";
+  } catch (e) { document.getElementById("reportMessage").textContent = e.message; }
+}
+function renderReportRows() {
+  if (!reportData) return;
+  const query = (document.getElementById("reportSearch")?.value || "").trim().toLowerCase();
+  const shops = (reportData.shop_stats || []).filter(item => item.shop_name.toLowerCase().includes(query)).map(item =>
+    '<tr><td>' + escapeFeedbackText(item.shop_name) + '</td><td>' + item.qr_count + '</td><td>' + item.scans.toLocaleString() + '</td><td>' + item.feedback + '</td></tr>'
+  ).join("");
+  document.getElementById("reportShopTable").innerHTML = '<table class="detailTable"><thead><tr><th>Shop</th><th>QR Codes</th><th>Scans</th><th>Feedback</th></tr></thead><tbody>' + shops + '</tbody></table>';
+  const rows = reportData.qr_stats.filter(item => [item.title,item.code,item.shop_name].join(" ").toLowerCase().includes(query)).map(item => {
+    const feedbackCount = Number(reportData.feedback.by_code?.[item.code] || 0);
+    return '<tr><td>' + escapeFeedbackText(item.title) + '</td><td>' + escapeFeedbackText(item.code) + '</td><td>' + escapeFeedbackText(item.shop_name || "—") + '</td><td>' + item.scans.toLocaleString() + '</td><td>' + feedbackCount + '</td></tr>';
+  }).join("");
+  document.getElementById("reportQrTable").innerHTML = '<table class="detailTable"><thead><tr><th>QR</th><th>Code</th><th>Shop</th><th>Scans</th><th>Feedback</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function buildReportText() {
+  if (!reportData) return "";
+  const totalScans = reportData.qr_stats.reduce((sum, item) => sum + item.scans, 0);
+  const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00" : "No data";
+  const day = reportData.busiest_day?.day || "No data";
+  return ["QROMA Report","Total scans counted: " + totalScans,"Busiest hour (Cairo): " + hour,"Busiest day: " + day,"Private feedback: " + reportData.feedback.total,"Unread feedback: " + reportData.feedback.unread,"","Shop Summary:",...(reportData.shop_stats || []).map(item => item.shop_name + ": " + item.scans + " scans, " + item.feedback + " feedback"),"","QR breakdown:",...reportData.qr_stats.map(item => item.title + " (" + item.code + "): " + item.scans + " scans, " + (reportData.feedback.by_code?.[item.code] || 0) + " feedback")].join("\n");
+}
+async function copyReport() {
+  const text = buildReportText();
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); document.getElementById("reportMessage").textContent = "Report copied."; }
+  catch { alert(text); }
+}
+function shareReportWhatsApp() {
+  const text = buildReportText();
+  if (!text) return;
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+}
+
 function compareNamesDescending(a, b) {
   return String(b || "").localeCompare(String(a || ""), undefined, { numeric: true, sensitivity: "base" });
 }
 
 function showSection(section) {
-  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel", "trashPanel"].forEach(id => {
+  ["dashboardMain", "shopsPanel", "scannerPanel", "shopDetailPanel", "scanStatsPanel", "notesPanel", "trashPanel", "feedbackPanel", "reportsPanel"].forEach(id => {
     document.getElementById(id).classList.toggle("hidden", id !== section);
   });
   if (section !== "scannerPanel") stopScanner();
