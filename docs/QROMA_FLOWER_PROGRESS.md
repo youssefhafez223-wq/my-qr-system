@@ -161,3 +161,7 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 ## Shop report + single-flow polish (Dec 14)
 - `GET /api/report/<shopId>?days=30`: QR count, scans, busiest hour/day (Cairo time), per-QR scans, feedback count/avg. Dashboard: "Report" button per shop with Copy and WhatsApp send.
 - Rating page: preconnect to the destination, `location.replace` so Back doesn't return to the stars page.
+
+## Feedback panel tweaks (Dec 14)
+- Per-shop Resend (asks for the number, defaults to the saved one), per-shop Delete (all its feedback; reappears with a new complaint), search box by shop name.
+- `POST /api/feedback/delete-many`.

@@ -841,6 +841,18 @@ export default {
           return json({ error: "Could not mark as sent" }, 400);
         }
       }
+      if (url.pathname === "/api/feedback/delete-many" && request.method === "POST") {
+        try {
+          const body = await request.json();
+          const ids = (Array.isArray(body.ids) ? body.ids : []).filter(i => /^[0-9a-f-]{36}$/i.test(String(i))).slice(0, 500);
+          if (!ids.length) return json({ error: "No feedback selected" }, 400);
+          const response = await fetch(`${supabaseUrl}/rest/v1/feedback?id=in.(${ids.join(",")})`, { method: "DELETE", headers: { ...headers, Prefer: "return=minimal" } });
+          if (!response.ok) return json({ error: "Could not delete feedback" }, 502);
+          return json({ ok: true });
+        } catch (error) {
+          return json({ error: "Could not delete feedback" }, 400);
+        }
+      }
       if (url.pathname.startsWith("/api/feedback/") && ["PATCH", "DELETE"].includes(request.method)) {
         try {
           const id = decodeURIComponent(url.pathname.slice("/api/feedback/".length));

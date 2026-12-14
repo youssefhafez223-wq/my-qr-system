@@ -476,6 +476,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
     <button class="secondary" onclick="showSection('dashboardMain')">← Back to Dashboard</button>
     <h2 style="margin-top:14px">Private Feedback</h2>
     <p class="subtitle">Low-star ratings (1–3) sent privately by customers.</p>
+    <div class="searchField"><span aria-hidden="true">⌕</span><input id="feedbackSearch" type="search" placeholder="Search by shop name..." oninput="renderFeedbackGroups()" autocomplete="off"></div>
     <div id="feedbackList"></div>
   </div>
 
@@ -1414,11 +1415,24 @@ async function openFeedback() {
       groups.get(key).items.push(r);
     });
     window.__fbGroups = [...groups.values()];
-    box.innerHTML = window.__fbGroups.map((g, gi) => {
+    renderFeedbackGroups();
+  } catch (e) { box.textContent = e.message; }
+}
+function renderFeedbackGroups() {
+  const box = document.getElementById("feedbackList");
+  const q = (document.getElementById("feedbackSearch")?.value || "").trim().toLowerCase();
+  const all = window.__fbGroups || [];
+  const visible = all.map((g, gi) => ({ g, gi })).filter(x => !q || String(x.g.name).toLowerCase().includes(q));
+  if (!visible.length) { box.innerHTML = "<p class='subtitle'>No matching shops.</p>"; return; }
+  {
+    box.innerHTML = visible.map(({ g, gi }) => {
       const unsent = g.items.filter(r => !r.sent_at);
-      const send = !unsent.length ? '<span class="subtitle">All sent ✓</span>'
-        : g.phone ? '<button class="primary" onclick="sendFeedbackGroup(' + gi + ')">Send ' + unsent.length + " new to owner (WhatsApp)</button>"
-        : '<span class="subtitle">Add the owner alert number in Edit to send.</span>';
+      const sentBefore = g.items.length - unsent.length;
+      const send = (unsent.length
+        ? (g.phone ? '<button class="primary" onclick="sendFeedbackGroup(' + gi + ')">Send ' + unsent.length + " new to owner</button>"
+          : '<span class="subtitle">Add the owner number in Edit to send.</span>') : "") +
+        (sentBefore ? '<button class="secondary" onclick="sendFeedbackGroup(' + gi + ', true)">Resend</button>' : "") +
+        '<button class="danger" onclick="deleteFeedbackGroup(' + gi + ')">Delete</button>';
       const items = g.items.map(r =>
         '<div style="border-top:1px solid #1d4a63;padding:10px 0;' + (r.is_read ? "opacity:.65" : "") + '">' +
         '<div><span style="color:#f5b301">' + "★".repeat(r.rating) + "</span> <small>" + escFb(new Date(r.created_at).toLocaleString()) + (r.sent_at ? " · sent ✓" : "") + "</small></div>" +
@@ -1426,18 +1440,29 @@ async function openFeedback() {
         (r.contact ? '<div style="margin-bottom:6px">Contact: ' + escFb(r.contact) + "</div>" : "") +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="markFeedback(\'' + r.id + "'," + (!r.is_read) + ')">' + (r.is_read ? "Mark unread" : "Mark read") + "</button>" +
         '<button class="secondary" onclick="deleteFeedback(\'' + r.id + '\')">Delete</button></div></div>').join("");
-      return '<div style="margin:14px 0;padding:14px;border:1px solid #1d4a63;border-radius:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">' + escFb(g.name) + " <small>(" + g.items.length + ")</small></h3>" + send + "</div>" + items + "</div>";
+      return '<div style="margin:14px 0;padding:14px;border:1px solid #1d4a63;border-radius:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">' + escFb(g.name) + " <small>(" + g.items.length + ")</small></h3>" + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + send + "</div></div>" + items + "</div>";
     }).join("");
-    refreshFeedbackBadge();
-  } catch (e) { box.textContent = e.message; }
+  }
+  refreshFeedbackBadge();
 }
-async function sendFeedbackGroup(i) {
+async function deleteFeedbackGroup(i) {
   const g = window.__fbGroups[i];
-  const unsent = g.items.filter(r => !r.sent_at);
+  if (!confirm("Delete all " + g.items.length + " feedback for " + g.name + "? It will appear again when a new complaint arrives.")) return;
+  try { await api("/api/feedback/delete-many", "POST", { ids: g.items.map(r => r.id) }); } catch (e) { return alert(e.message); }
+  openFeedback();
+}
+async function sendFeedbackGroup(i, resend) {
+  const g = window.__fbGroups[i];
+  const unsent = resend ? g.items : g.items.filter(r => !r.sent_at);
   if (!unsent.length) return;
+  let phone = g.phone;
+  if (resend) {
+    phone = prompt("Resend to which WhatsApp number? (with country code)", g.phone || "");
+    if (!phone) return;
+  }
   const text = "Feedback for " + g.name + " (" + unsent.length + "):\n\n" + unsent.map((r, n) =>
     (n + 1) + ") " + r.rating + "/5 - " + (r.message || "(no message)") + (r.contact ? " [" + r.contact + "]" : "")).join("\n");
-  window.open("https://wa.me/" + String(g.phone).replace(/\D/g, "") + "?text=" + encodeURIComponent(text), "_blank", "noopener");
+  window.open("https://wa.me/" + String(phone).replace(/\D/g, "") + "?text=" + encodeURIComponent(text), "_blank", "noopener");
   try { await api("/api/feedback/mark-sent", "POST", { ids: unsent.map(r => r.id) }); } catch (e) { alert(e.message); }
   openFeedback();
 }
