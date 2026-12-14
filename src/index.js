@@ -79,12 +79,16 @@ export default {
         const message = String(body.message || "").trim().slice(0, 1500) || null;
         const contact = String(body.contact || "").trim().slice(0, 100) || null;
         const ip = (request.headers.get("CF-Connecting-IP") || "").slice(0, 64) || null;
-        const qr = await (await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&is_active=eq.true&select=store_id&limit=1`, { headers: h })).json();
-        const storeId = qr[0] && qr[0].store_id;
-        if (!storeId) return reply({ error: "invalid" }, 400);
-        const shopRows = await (await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${storeId}&select=name,smart_review,alert_email&limit=1`, { headers: h })).json();
-        const shop = shopRows[0];
-        if (!shop || !shop.smart_review) return reply({ error: "invalid" }, 400);
+        const qr = await (await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&is_active=eq.true&select=title,store_id,smart_review,alert_email&limit=1`, { headers: h })).json();
+        if (!qr[0]) return reply({ error: "invalid" }, 400);
+        const storeId = qr[0].store_id || null;
+        let shop = { name: qr[0].title || code, smart_review: false, alert_email: null };
+        if (storeId) {
+          const shopRows = await (await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${storeId}&select=name,smart_review,alert_email&limit=1`, { headers: h })).json();
+          if (shopRows[0]) shop = shopRows[0];
+        }
+        if (!qr[0].smart_review && !shop.smart_review) return reply({ error: "invalid" }, 400);
+        shop.alert_email = qr[0].alert_email || shop.alert_email;
         if (ip) {
           const since = new Date(Date.now() - 3600000).toISOString();
           const recent = await (await fetch(`${supabaseUrl}/rest/v1/feedback?ip=eq.${encodeURIComponent(ip)}&created_at=gte.${encodeURIComponent(since)}&select=id&limit=6`, { headers: h })).json();
@@ -129,7 +133,7 @@ export default {
         const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
 
         const response = await fetch(
-          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active,store_id&limit=1`,
+          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=title,destination_url,is_active,store_id,smart_review&limit=1`,
           {
             headers: {
               apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -180,7 +184,12 @@ export default {
           })
         );
 
-        // Smart review: shops with it ON ask for stars first.
+        // Smart review: a QR (or its shop) with it ON asks for stars first.
+        if (item.smart_review) {
+          return new Response(ratingPage(item.title || code, code, destination.toString()), {
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
         if (item.store_id) {
           try {
             const sr = await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${encodeURIComponent(item.store_id)}&select=name,smart_review&limit=1`, {
@@ -560,7 +569,7 @@ export default {
       if (url.pathname === "/api/qr" && request.method === "GET") {
         try {
           const response = await fetch(
-            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked&order=code.asc`,
+            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,smart_review,alert_phone,alert_email&order=code.asc`,
             { headers }
           );
 
@@ -762,6 +771,9 @@ export default {
           if (body.is_active !== undefined) {
             update.is_active = Boolean(body.is_active);
           }
+          if (body.smart_review !== undefined) update.smart_review = Boolean(body.smart_review);
+          if (body.alert_phone !== undefined) update.alert_phone = String(body.alert_phone || "").trim().slice(0, 30) || null;
+          if (body.alert_email !== undefined) update.alert_email = String(body.alert_email || "").trim().slice(0, 120) || null;
           if (body.store_id !== undefined) {
             if (body.store_id !== null && !/^[0-9a-f-]{36}$/i.test(String(body.store_id))) {
               return json({ error: "Invalid shop selection" }, 400);
@@ -806,12 +818,27 @@ export default {
       // Private feedback inbox (smart review).
       if (url.pathname === "/api/feedback" && request.method === "GET") {
         try {
-          const response = await fetch(`${supabaseUrl}/rest/v1/feedback?select=id,store_id,code,rating,message,contact,is_read,created_at&order=created_at.desc&limit=300`, { headers });
+          const response = await fetch(`${supabaseUrl}/rest/v1/feedback?select=id,store_id,code,rating,message,contact,is_read,sent_at,created_at&order=created_at.desc&limit=300`, { headers });
           if (!response.ok) return json({ error: "Could not load feedback" }, 502);
           return json(await response.json());
         } catch (error) {
           console.error("Load feedback failed:", error);
           return json({ error: "Could not load feedback" }, 502);
+        }
+      }
+      if (url.pathname === "/api/feedback/mark-sent" && request.method === "POST") {
+        try {
+          const body = await request.json();
+          const ids = (Array.isArray(body.ids) ? body.ids : []).filter(i => /^[0-9a-f-]{36}$/i.test(String(i))).slice(0, 200);
+          if (!ids.length) return json({ error: "No feedback selected" }, 400);
+          const response = await fetch(`${supabaseUrl}/rest/v1/feedback?id=in.(${ids.join(",")})`, {
+            method: "PATCH", headers: { ...headers, Prefer: "return=minimal" },
+            body: JSON.stringify({ sent_at: new Date().toISOString(), is_read: true })
+          });
+          if (!response.ok) return json({ error: "Could not mark as sent" }, 502);
+          return json({ ok: true });
+        } catch (error) {
+          return json({ error: "Could not mark as sent" }, 400);
         }
       }
       if (url.pathname.startsWith("/api/feedback/") && ["PATCH", "DELETE"].includes(request.method)) {

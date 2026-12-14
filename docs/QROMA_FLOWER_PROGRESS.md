@@ -151,3 +151,9 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 - `/r/<code>` shows stars page when ON: 4-5 -> Google URL, 1-3 -> private form -> `POST /feedback-submit` (rate limited 5/hour/IP).
 - Dashboard: Feedback panel + unread badge + wa.me button. Optional email via `RESEND_API_KEY` secret (+ `ALERT_FROM`).
 - Automatic WhatsApp/SMS needs a paid provider; not included.
+
+## Smart review on QR codes + grouped feedback send (Dec 14)
+- Migration `20261214000000_qroma_qr_smart_review.sql` (PREVIEW applied; apply on production at merge): qr_codes.smart_review/alert_phone/alert_email, feedback.sent_at.
+- Edit QR now has the same Smart review + alert fields. QR-level settings win over the shop's.
+- Feedback panel groups by shop/QR; one button sends all unsent complaints in a single WhatsApp message and marks them sent.
+- Auto-send on arrival still needs a provider (email via RESEND_API_KEY works; WhatsApp/SMS needs Twilio/Meta).
