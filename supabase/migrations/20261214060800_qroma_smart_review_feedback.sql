@@ -6,7 +6,7 @@ ALTER TABLE public.qr_codes
 
 CREATE TABLE IF NOT EXISTS public.qroma_feedback (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL REFERENCES public.qr_codes(code) ON UPDATE CASCADE ON DELETE CASCADE,
+  code text NOT NULL,
   rating smallint NOT NULL CHECK (rating IN (1, 2)),
   customer_name text,
   customer_phone text,
