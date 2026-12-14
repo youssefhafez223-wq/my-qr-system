@@ -492,6 +492,7 @@ button:disabled{opacity:1!important;filter:none!important;cursor:not-allowed!imp
       <button class="secondary" onclick="loadReports()">Refresh</button>
     </div>
     <div id="reportSummary" class="statsGrid"></div>
+    <div class="searchField"><span aria-hidden="true">⌕</span><input id="reportSearch" type="search" placeholder="Filter report by shop or QR..." oninput="renderReportRows()" autocomplete="off"></div>
     <div id="reportDetails"></div>
     <p class="subtitle" style="margin-top:14px">Scan activity is calculated from the most recent 10,000 scan records returned by the database.</p>
     <div class="navActions"><button class="secondary" onclick="copyReport()">Copy Report</button><button class="success" onclick="shareReportWhatsApp()">WhatsApp Report</button></div>
@@ -1554,11 +1555,21 @@ async function loadReports() {
     summary.innerHTML = '<div class="statCard"><div><strong>' + totalScans.toLocaleString() + '</strong><span>Scans counted</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.total + '</strong><span>Private feedback</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.unread + '</strong><span>Unread feedback</span></div></div>';
     const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00 (" + reportData.busiest_hour.scans + ")" : "No data";
     const day = reportData.busiest_day ? reportData.busiest_day.day + " (" + reportData.busiest_day.scans + ")" : "No data";
-    const rows = reportData.qr_stats.map(item => '<tr><td>' + escapeFeedbackText(item.title) + '</td><td>' + escapeFeedbackText(item.code) + '</td><td>' + escapeFeedbackText(item.shop_name || "—") + '</td><td>' + item.scans.toLocaleString() + '</td></tr>').join("");
-    details.innerHTML = '<div class="panel"><p>Busiest hour (Cairo): <strong>' + hour + '</strong></p><p>Busiest day: <strong>' + day + '</strong></p><p>Time zone: Africa/Cairo</p></div><div style="overflow-x:auto"><table class="detailTable"><thead><tr><th>QR</th><th>Code</th><th>Shop</th><th>Scans</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    details.innerHTML = '<div class="panel"><p>Busiest hour (Cairo): <strong>' + hour + '</strong></p><p>Busiest day: <strong>' + day + '</strong></p><p>Time zone: Africa/Cairo</p></div><div id="reportQrTable" style="overflow-x:auto"></div>';
+    renderReportRows();
     document.getElementById("reportMessage").textContent = "Report built from " + reportData.scan_rows_counted.toLocaleString() + " most recent scan records.";
   } catch (e) { document.getElementById("reportMessage").textContent = e.message; }
 }
+function renderReportRows() {
+  if (!reportData) return;
+  const query = (document.getElementById("reportSearch")?.value || "").trim().toLowerCase();
+  const rows = reportData.qr_stats.filter(item => [item.title,item.code,item.shop_name].join(" ").toLowerCase().includes(query)).map(item => {
+    const feedbackCount = Number(reportData.feedback.by_code?.[item.code] || 0);
+    return '<tr><td>' + escapeFeedbackText(item.title) + '</td><td>' + escapeFeedbackText(item.code) + '</td><td>' + escapeFeedbackText(item.shop_name || "—") + '</td><td>' + item.scans.toLocaleString() + '</td><td>' + feedbackCount + '</td></tr>';
+  }).join("");
+  document.getElementById("reportQrTable").innerHTML = '<table class="detailTable"><thead><tr><th>QR</th><th>Code</th><th>Shop</th><th>Scans</th><th>Feedback</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
 function buildReportText() {
   if (!reportData) return "";
   const totalScans = reportData.qr_stats.reduce((sum, item) => sum + item.scans, 0);
