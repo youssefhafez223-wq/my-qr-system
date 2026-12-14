@@ -244,13 +244,13 @@ export default {
           console.error("Save private feedback failed:", saveResponse.status, await saveResponse.text());
           return json({ error: "تعذّر حفظ الملاحظة، حاول مرة تانية" }, 502);
         }
-        if (qr.review_alert_email && env.RESEND_API_KEY) {
+        if (qr.review_alert_email && env.RESEND_API_KEY && env.RESEND_FROM_EMAIL) {
           try {
             const emailResponse = await fetch("https://api.resend.com/emails", {
               method: "POST",
               headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
               body: JSON.stringify({
-                from: env.RESEND_FROM_EMAIL || "QROMA <onboarding@resend.dev>",
+                from: env.RESEND_FROM_EMAIL,
                 to: [qr.review_alert_email],
                 subject: "New private QROMA feedback",
                 text: `QR: ${code}\nRating: ${rating}/5\nName: ${customerName || "-"}\nPhone: ${customerPhone || "-"}\nMessage: ${message}`
@@ -451,10 +451,6 @@ export default {
           const feedbackResponse = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback?select=id,code,rating,customer_name,customer_phone,message,is_read,created_at&order=created_at.desc&limit=1000`, { headers });
           if (!feedbackResponse.ok) return json({ error: "Could not load private feedback" }, 502);
           let feedback = await feedbackResponse.json();
-          if (q) {
-            const needle = q.toLowerCase();
-            feedback = feedback.filter(row => [row.code,row.customer_name,row.customer_phone,row.message].some(value => String(value || "").toLowerCase().includes(needle)));
-          }
           const codes = [...new Set(feedback.map(row => row.code))];
           let qrRows = [];
           if (codes.length) {
@@ -466,7 +462,9 @@ export default {
           const storeRows = storesResponse.ok ? await storesResponse.json() : [];
           const qrMap = Object.fromEntries(qrRows.map(row => [row.code, row]));
           const storeMap = Object.fromEntries(storeRows.map(row => [row.id, row.name]));
-          return json(feedback.map(row => ({ ...row, qr_title: qrMap[row.code]?.title || row.code, store_name: storeMap[qrMap[row.code]?.store_id] || "" })));
+          const enriched = feedback.map(row => ({ ...row, qr_title: qrMap[row.code]?.title || row.code, store_name: storeMap[qrMap[row.code]?.store_id] || "" }));
+          const filtered = q ? enriched.filter(row => [row.code,row.qr_title,row.store_name,row.customer_name,row.customer_phone,row.message].some(value => String(value || "").toLowerCase().includes(q.toLowerCase()))) : enriched;
+          return json(filtered);
         } catch (error) {
           console.error("Load private feedback failed:", error);
           return json({ error: "Could not load private feedback" }, 502);
