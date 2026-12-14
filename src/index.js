@@ -56,6 +56,30 @@ export class LoginRateLimiter extends DurableObject {
   }
 }
 
+
+function smartReviewPage(code) {
+  const safeCode = JSON.stringify(code);
+  return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قيّم تجربتك</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#101014;color:#fff;font-family:Arial,sans-serif;display:grid;place-items:center;padding:20px}
+  .card{width:min(100%,430px);background:#1b1b22;border:1px solid #383842;border-radius:18px;padding:26px;text-align:center}
+  h1{font-size:24px;margin:4px 0 10px;color:#f4c542}p{color:#c9c9ce;line-height:1.7}.stars{display:flex;justify-content:center;gap:8px;direction:ltr;margin:24px 0}
+  .stars button{font-size:36px;background:#30303a;color:#777;border:0;border-radius:10px;padding:8px 10px;cursor:pointer}.stars button.selected{color:#f4c542}
+  input,textarea{width:100%;margin:8px 0;padding:13px;background:#111;color:#fff;border:1px solid #444;border-radius:8px;font:inherit}
+  textarea{min-height:110px;resize:vertical}button.send{width:100%;padding:13px;background:#f4c542;color:#111;border:0;border-radius:8px;font-weight:bold;font-size:16px;cursor:pointer}
+  #complaint{display:none;text-align:right}#status{min-height:24px;color:#f4c542}
+  </style><main class="card"><h1>رأيك يهمنا</h1><p>قيّم تجربتك معانا، تقييمك هيساعدنا نحسّن الخدمة.</p>
+  <div class="stars" aria-label="اختار التقييم">${[1,2,3,4,5].map(n=>`<button type="button" data-rating="${n}" aria-label="${n} نجوم">★</button>`).join("")}</div>
+  <section id="complaint"><h2>إيه اللي نقدر نحسّنه؟</h2><p>ملاحظتك هتوصل لإدارة المكان بشكل خاص.</p>
+  <form id="feedbackForm"><input id="customerName" maxlength="100" placeholder="الاسم (اختياري)"><input id="customerPhone" maxlength="30" inputmode="tel" placeholder="رقم الهاتف (اختياري)"><textarea id="message" maxlength="3000" required placeholder="اكتب ملاحظتك هنا"></textarea><button class="send" type="submit">إرسال الملاحظة</button></form></section>
+  <p id="status" role="status"></p></main>
+  <script>
+  const code=${safeCode};let chosen=0;const stars=[...document.querySelectorAll("[data-rating]")];
+  stars.forEach(b=>b.addEventListener("click",()=>{chosen=Number(b.dataset.rating);stars.forEach(x=>x.classList.toggle("selected",Number(x.dataset.rating)<=chosen));if(chosen>=3){location.href="/r/"+encodeURIComponent(code)+"?review=complete"}else{document.getElementById("complaint").style.display="block";document.getElementById("status").textContent=""}}));
+  document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const status=document.getElementById("status");const message=document.getElementById("message").value.trim();if(!message){status.textContent="اكتب ملاحظتك الأول.";return}try{const r=await fetch("/api/public/feedback",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,rating:chosen,message,customer_name:document.getElementById("customerName").value.trim(),customer_phone:document.getElementById("customerPhone").value.trim()})});const d=await r.json();if(!r.ok)throw new Error(d.error||"تعذّر الإرسال");document.getElementById("feedbackForm").reset();document.getElementById("complaint").style.display="none";status.textContent="شكراً ليك، ملاحظتك وصلت بشكل خاص."}catch(err){status.textContent=err.message}});
+  </script></html>`;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -80,17 +104,22 @@ export default {
 
         const supabaseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
 
-        const response = await fetch(
-          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active&deleted_at=is.null&limit=1`,
-          {
-            headers: {
-              apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-              Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-              Accept: "application/json"
-            }
-          }
+        const lookupHeaders = {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          Accept: "application/json"
+        };
+        let response = await fetch(
+          `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active,smart_review_enabled&deleted_at=is.null&limit=1`,
+          { headers: lookupHeaders }
         );
-
+        // Before the additive migration is applied, preserve the original lookup behavior.
+        if (!response.ok) {
+          response = await fetch(
+            `${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=destination_url,is_active&deleted_at=is.null&limit=1`,
+            { headers: lookupHeaders }
+          );
+        }
         if (!response.ok) {
           return new Response("Service unavailable", { status: 503 });
         }
@@ -131,6 +160,12 @@ export default {
           })
         );
 
+        if (item.smart_review_enabled) {
+          return new Response(smartReviewPage(code), {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
         return Response.redirect(destination.toString(), 302);
       } catch {
         return new Response("Service unavailable", { status: 503 });
@@ -143,6 +178,57 @@ export default {
         status,
         headers: { "Content-Type": "application/json" }
       });
+
+
+    // Public customer feedback submission. No IP address is collected or stored.
+    if (url.pathname === "/api/public/feedback" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const code = String(body.code || "");
+        const rating = Number(body.rating);
+        const message = String(body.message || "").trim();
+        const customerName = String(body.customer_name || "").trim().slice(0, 100);
+        const customerPhone = String(body.customer_phone || "").trim().slice(0, 30);
+        if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "كود QR غير صالح" }, 400);
+        if (![1, 2].includes(rating)) return json({ error: "التقييم غير صالح" }, 400);
+        if (!message || message.length > 3000) return json({ error: "اكتب ملاحظتك (حتى 3000 حرف)" }, 400);
+        const supabaseUrl = env.SUPABASE_URL?.replace(/\\/+$/, "");
+        if (!supabaseUrl || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "الخدمة غير متاحة حالياً" }, 503);
+        const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json", Accept: "application/json" };
+        const qrResponse = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=code,is_active,smart_review_enabled,review_alert_email&deleted_at=is.null&limit=1`, { headers });
+        if (!qrResponse.ok) return json({ error: "تعذّر التحقق من كود QR" }, 502);
+        const qrRows = await qrResponse.json();
+        const qr = qrRows[0];
+        if (!qr || !qr.is_active || !qr.smart_review_enabled) return json({ error: "صفحة التقييم غير متاحة" }, 404);
+        const saveResponse = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback`, {
+          method: "POST", headers: { ...headers, Prefer: "return=minimal" },
+          body: JSON.stringify({ code, rating, message, customer_name: customerName || null, customer_phone: customerPhone || null })
+        });
+        if (!saveResponse.ok) {
+          console.error("Save private feedback failed:", saveResponse.status, await saveResponse.text());
+          return json({ error: "تعذّر حفظ الملاحظة، حاول مرة تانية" }, 502);
+        }
+        if (qr.review_alert_email && env.RESEND_API_KEY) {
+          try {
+            const emailResponse = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                from: env.RESEND_FROM_EMAIL || "QROMA <onboarding@resend.dev>",
+                to: [qr.review_alert_email],
+                subject: "New private QROMA feedback",
+                text: `QR: ${code}\\nRating: ${rating}/5\\nName: ${customerName || "-"}\\nPhone: ${customerPhone || "-"}\\nMessage: ${message}`
+              })
+            });
+            if (!emailResponse.ok) console.error("Resend alert failed:", emailResponse.status, await emailResponse.text());
+          } catch (emailError) { console.error("Resend alert error:", emailError); }
+        }
+        return json({ success: true });
+      } catch (error) {
+        console.error("Public feedback submission failed:", error);
+        return json({ error: "تعذّر إرسال الملاحظة" }, 400);
+      }
+    }
 
     // Encode / decode token helpers
     const encode = (value) => {
@@ -291,6 +377,129 @@ export default {
       };
 
       
+
+      // Per-QR Smart Review configuration. Existing and future QR codes use this same endpoint.
+      if (url.pathname.startsWith("/api/qr/") && url.pathname.endsWith("/smart-review") && request.method === "PATCH") {
+        try {
+          const code = decodeURIComponent(url.pathname.slice("/api/qr/".length, -"/smart-review".length));
+          if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "Invalid QR code" }, 400);
+          const body = await request.json();
+          if (typeof body.enabled !== "boolean") return json({ error: "Invalid Smart Review state" }, 400);
+          const email = String(body.review_alert_email || "").trim();
+          if (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return json({ error: "Enter a valid alert email" }, 400);
+          const check = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=is_locked&deleted_at=is.null&limit=1`, { headers });
+          if (!check.ok) return json({ error: "Could not verify QR code" }, 502);
+          const rows = await check.json();
+          if (!rows[0]) return json({ error: "QR code not found" }, 404);
+          if (rows[0].is_locked) return json({ error: "Unlock this QR code before changing its settings" }, 423);
+          const update = { smart_review_enabled: body.enabled, review_alert_email: email || null };
+          const saved = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&deleted_at=is.null`, {
+            method: "PATCH", headers: { ...headers, Prefer: "return=representation" }, body: JSON.stringify(update)
+          });
+          if (!saved.ok) {
+            const detail = await saved.text();
+            console.error("Smart Review update failed:", saved.status, detail);
+            return json({ error: "Smart Review migration is not ready or the setting could not be saved" }, 502);
+          }
+          return json({ success: true, item: (await saved.json())[0] || null });
+        } catch (error) {
+          console.error("Smart Review settings failed:", error);
+          return json({ error: "Could not save Smart Review settings" }, 400);
+        }
+      }
+
+      // Private feedback inbox.
+      if (url.pathname === "/api/feedback" && request.method === "GET") {
+        try {
+          const q = String(url.searchParams.get("q") || "").trim().slice(0, 100);
+          const feedbackResponse = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback?select=id,code,rating,customer_name,customer_phone,message,is_read,created_at&order=created_at.desc&limit=1000`, { headers });
+          if (!feedbackResponse.ok) return json({ error: "Could not load private feedback" }, 502);
+          let feedback = await feedbackResponse.json();
+          if (q) {
+            const needle = q.toLowerCase();
+            feedback = feedback.filter(row => [row.code,row.customer_name,row.customer_phone,row.message].some(value => String(value || "").toLowerCase().includes(needle)));
+          }
+          const codes = [...new Set(feedback.map(row => row.code))];
+          let qrRows = [];
+          if (codes.length) {
+            const inList = codes.map(code => encodeURIComponent(code)).join(",");
+            const qrResponse = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=in.(${inList})&select=code,title,store_id&limit=1000`, { headers });
+            if (qrResponse.ok) qrRows = await qrResponse.json();
+          }
+          const storesResponse = await fetch(`${supabaseUrl}/rest/v1/stores?select=id,name&limit=1000`, { headers });
+          const storeRows = storesResponse.ok ? await storesResponse.json() : [];
+          const qrMap = Object.fromEntries(qrRows.map(row => [row.code, row]));
+          const storeMap = Object.fromEntries(storeRows.map(row => [row.id, row.name]));
+          return json(feedback.map(row => ({ ...row, qr_title: qrMap[row.code]?.title || row.code, store_name: storeMap[qrMap[row.code]?.store_id] || "" })));
+        } catch (error) {
+          console.error("Load private feedback failed:", error);
+          return json({ error: "Could not load private feedback" }, 502);
+        }
+      }
+
+      if (url.pathname.startsWith("/api/feedback/") && request.method === "PATCH") {
+        try {
+          const id = decodeURIComponent(url.pathname.slice("/api/feedback/".length));
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid feedback ID" }, 400);
+          const body = await request.json();
+          if (typeof body.is_read !== "boolean") return json({ error: "Invalid read state" }, 400);
+          const response = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback?id=eq.${encodeURIComponent(id)}`, {
+            method: "PATCH", headers: { ...headers, Prefer: "return=representation" }, body: JSON.stringify({ is_read: body.is_read })
+          });
+          if (!response.ok) return json({ error: "Could not update feedback" }, 502);
+          return json(await response.json());
+        } catch (error) { return json({ error: "Could not update feedback" }, 400); }
+      }
+
+      if (url.pathname.startsWith("/api/feedback/") && request.method === "DELETE") {
+        try {
+          const id = decodeURIComponent(url.pathname.slice("/api/feedback/".length));
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid feedback ID" }, 400);
+          const response = await fetch(`${supabaseUrl}/rest/v1/qroma_feedback?id=eq.${encodeURIComponent(id)}`, { method: "DELETE", headers: { ...headers, Prefer: "return=minimal" } });
+          if (!response.ok) return json({ error: "Could not delete feedback" }, 502);
+          return json({ success: true });
+        } catch (error) { return json({ error: "Could not delete feedback" }, 400); }
+      }
+
+      // Shop and QR reporting in Africa/Cairo local time.
+      if (url.pathname === "/api/reports" && request.method === "GET") {
+        try {
+          const [qrResponse, scansResponse, feedbackResponse, storesResponse] = await Promise.all([
+            fetch(`${supabaseUrl}/rest/v1/qr_codes?select=code,title,store_id,is_active&deleted_at=is.null&limit=1000`, { headers }),
+            fetch(`${supabaseUrl}/rest/v1/qr_scans?select=code,scanned_at&order=scanned_at.desc&limit=10000`, { headers }),
+            fetch(`${supabaseUrl}/rest/v1/qroma_feedback?select=code,rating,is_read,created_at&limit=10000`, { headers }),
+            fetch(`${supabaseUrl}/rest/v1/stores?select=id,name&limit=1000`, { headers })
+          ]);
+          if (!qrResponse.ok || !scansResponse.ok || !feedbackResponse.ok) return json({ error: "Could not build QROMA report" }, 502);
+          const [qrs, scans, feedback] = await Promise.all([qrResponse.json(), scansResponse.json(), feedbackResponse.json()]);
+          const shops = storesResponse.ok ? await storesResponse.json() : [];
+          const qrMap = Object.fromEntries(qrs.map(q => [q.code, q]));
+          const shopMap = Object.fromEntries(shops.map(shop => [shop.id, shop.name]));
+          const counts = new Map();
+          const hours = new Array(24).fill(0);
+          const days = new Array(7).fill(0);
+          const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" });
+          const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "long" });
+          for (const scan of scans) {
+            counts.set(scan.code, (counts.get(scan.code) || 0) + 1);
+            const date = new Date(scan.scanned_at);
+            if (!Number.isNaN(date.getTime())) {
+              const hour = Number(hourFmt.format(date)); if (hour >= 0 && hour < 24) hours[hour]++;
+              const day = dayFmt.format(date);
+              const dayIndex = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].indexOf(day);
+              if (dayIndex >= 0) days[dayIndex]++;
+            }
+          }
+          const qrStats = qrs.map(q => ({ code: q.code, title: q.title || q.code, shop_name: shopMap[q.store_id] || "", is_active: q.is_active, scans: counts.get(q.code) || 0 })).sort((a,b) => b.scans-a.scans);
+          const busiestHour = Math.max(...hours) ? { hour: hours.indexOf(Math.max(...hours)), scans: Math.max(...hours) } : null;
+          const busiestDay = Math.max(...days) ? { day: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][days.indexOf(Math.max(...days))], scans: Math.max(...days) } : null;
+          return json({ timezone: "Africa/Cairo", scan_rows_counted: scans.length, qr_stats: qrStats, busiest_hour: busiestHour, busiest_day: busiestDay, feedback: { total: feedback.length, unread: feedback.filter(row => !row.is_read).length, low_ratings: feedback.length, by_code: feedback.reduce((acc,row) => { acc[row.code]=(acc[row.code]||0)+1; return acc; }, {}) } });
+        } catch (error) {
+          console.error("Build report failed:", error);
+          return json({ error: "Could not build QROMA report" }, 502);
+        }
+      }
+
       // Shop management
       if (url.pathname === "/api/stores" && request.method === "GET") {
         try {
@@ -489,11 +698,19 @@ export default {
       if (url.pathname === "/api/qr" && request.method === "GET") {
         try {
           const response = await fetch(
-            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,created_at&deleted_at=is.null&order=code.asc`,
+            `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,created_at,smart_review_enabled,review_alert_email&deleted_at=is.null&order=code.asc`,
             { headers }
           );
 
           if (!response.ok) {
+            const legacyResponse = await fetch(
+              `${supabaseUrl}/rest/v1/qr_codes?select=title,code,destination_url,is_active,store_id,is_locked,created_at&deleted_at=is.null&order=code.asc`,
+              { headers }
+            );
+            if (legacyResponse.ok) {
+              const legacyItems = await legacyResponse.json();
+              return json(legacyItems.map(item => ({ ...item, smart_review_enabled: false, review_alert_email: null, smart_review_schema_ready: false })));
+            }
             const errorText = await response.text();
             console.error("Supabase list error:", response.status, errorText);
 
