@@ -61,7 +61,7 @@ test("Smart Review safely embeds a destination URL in inline JavaScript", async 
     .replace("export class LoginRateLimiter extends DurableObject", "class LoginRateLimiter extends Object")
     .replace("export default {", "const worker = {");
   const sandbox = {
-    URL, Response, TextEncoder, TextDecoder, console,
+    URL, Response, Request, TextEncoder, TextDecoder, console,
     fetch: async () => new Response(JSON.stringify([{
       destination_url: "https://example.com/</script><script>alert(1)</script>",
       is_active: true, smart_review_enabled: true
@@ -74,7 +74,7 @@ test("Smart Review safely embeds a destination URL in inline JavaScript", async 
       is_active: true, smart_review_enabled: true
     }]), { status: 200 });
   };
-  const instance = vm.runInNewContext(source + "\\nworker;", sandbox);
+  const instance = vm.runInNewContext(source + "\nworker;", sandbox);
   const pending = [];
   const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
   const html = await response.text();
@@ -96,7 +96,7 @@ test("Smart Review OFF preserves the existing 302 redirect", async () => {
       ? new Response(null, { status: 201 })
       : new Response(JSON.stringify([{ destination_url: "https://example.com/review", is_active: true, smart_review_enabled: false }]), { status: 200 })
   };
-  const instance = vm.runInNewContext(source + "\\nworker;", sandbox);
+  const instance = vm.runInNewContext(source + "\nworker;", sandbox);
   const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
   await Promise.all(pending);
   assert.equal(response.status, 302);
