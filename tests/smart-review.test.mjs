@@ -54,3 +54,51 @@ test("Reports use Cairo local time and retain recycle-bin filtering", () => {
   assert.ok(worker.includes("deleted_at=is.null"));
   assert.ok(worker.includes("expires_at=gt"));
 });
+
+test("Smart Review safely embeds a destination URL in inline JavaScript", async () => {
+  const source = worker
+    .replace('import { DurableObject } from "cloudflare:workers";', "")
+    .replace("export class LoginRateLimiter extends DurableObject", "class LoginRateLimiter extends Object")
+    .replace("export default {", "const worker = {");
+  const sandbox = {
+    URL, Response, TextEncoder, TextDecoder, console,
+    fetch: async () => new Response(JSON.stringify([{
+      destination_url: "https://example.com/</script><script>alert(1)</script>",
+      is_active: true, smart_review_enabled: true
+    }]), { status: 200 }),
+  };
+  sandbox.fetch = async (input, init = {}) => {
+    if (init.method === "POST") return new Response(null, { status: 201 });
+    return new Response(JSON.stringify([{
+      destination_url: "https://example.com/</script><script>alert(1)</script>",
+      is_active: true, smart_review_enabled: true
+    }]), { status: 200 });
+  };
+  const instance = vm.runInNewContext(source + "\\nworker;", sandbox);
+  const pending = [];
+  const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
+  const html = await response.text();
+  await Promise.all(pending);
+  assert.equal(response.status, 200);
+  assert.ok(!html.includes("</script><script>alert(1)</script>"));
+  assert.ok(html.includes("publicReviewLink"));
+});
+
+test("Smart Review OFF preserves the existing 302 redirect", async () => {
+  const source = worker
+    .replace('import { DurableObject } from "cloudflare:workers";', "")
+    .replace("export class LoginRateLimiter extends DurableObject", "class LoginRateLimiter extends Object")
+    .replace("export default {", "const worker = {");
+  const pending = [];
+  const sandbox = {
+    URL, Response, Request, TextEncoder, TextDecoder, console,
+    fetch: async (input, init = {}) => init.method === "POST"
+      ? new Response(null, { status: 201 })
+      : new Response(JSON.stringify([{ destination_url: "https://example.com/review", is_active: true, smart_review_enabled: false }]), { status: 200 })
+  };
+  const instance = vm.runInNewContext(source + "\\nworker;", sandbox);
+  const response = await instance.fetch(new Request("https://preview.example/r/test"), {}, { waitUntil: p => pending.push(p) });
+  await Promise.all(pending);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("Location"), "https://example.com/review");
+});
