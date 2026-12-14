@@ -137,10 +137,12 @@ export default {
           return new Response("Invalid destination", { status: 400 });
         }
 
-        // Record QR scan in the background
-        ctx.waitUntil(
-          fetch(
-            `${supabaseUrl}/rest/v1/qr_scans`,
+        // Do not count the post-rating redirect as a second scan.
+        if (url.searchParams.get("review") !== "complete") {
+          // Record QR scan in the background
+          ctx.waitUntil(
+            fetch(
+              `${supabaseUrl}/rest/v1/qr_scans`,
             {
               method: "POST",
               headers: {
@@ -155,12 +157,13 @@ export default {
             if (!response.ok) {
               console.error("QR scan logging failed:", response.status);
             }
-          }).catch(error => {
-            console.error("QR scan logging error:", error);
-          })
-        );
+            }).catch(error => {
+              console.error("QR scan logging error:", error);
+            })
+          );
+        }
 
-        if (item.smart_review_enabled) {
+        if (item.smart_review_enabled && url.searchParams.get("review") !== "complete") {
           return new Response(smartReviewPage(code), {
             status: 200,
             headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
