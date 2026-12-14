@@ -548,7 +548,7 @@ export default {
             is_active: q.is_active,
             scans: Object.prototype.hasOwnProperty.call(statMap, q.code) ? statMap[q.code] : (historyCounts.get(q.code) || 0)
           })).sort((a, b) => b.scans - a.scans);
-          const feedbackByCode = feedback.reduce((acc, row) => { acc[row.code] = (acc[row.code] || 0) + 1; return acc; }, {});
+          const feedbackByCode = feedback.reduce((acc, row) => { acc[row.code] = (acc[row.code] || 0) + 1; return acc; }, Object.create(null));
           const shopTotals = new Map();
           for (const qr of qrStats) {
             const key = qr.store_id || "__unassigned";
