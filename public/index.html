@@ -1575,7 +1575,7 @@ function buildReportText() {
   const totalScans = reportData.qr_stats.reduce((sum, item) => sum + item.scans, 0);
   const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00" : "No data";
   const day = reportData.busiest_day?.day || "No data";
-  return ["QROMA Report","Total scans counted: " + totalScans,"Busiest hour (Cairo): " + hour,"Busiest day: " + day,"Private feedback: " + reportData.feedback.total,"Unread feedback: " + reportData.feedback.unread,"","QR breakdown:",...reportData.qr_stats.map(item => item.title + " (" + item.code + "): " + item.scans + " scans")].join("\n");
+  return ["QROMA Report","Total scans counted: " + totalScans,"Busiest hour (Cairo): " + hour,"Busiest day: " + day,"Private feedback: " + reportData.feedback.total,"Unread feedback: " + reportData.feedback.unread,"","QR breakdown:",...reportData.qr_stats.map(item => item.title + " (" + item.code + "): " + item.scans + " scans, " + (reportData.feedback.by_code?.[item.code] || 0) + " feedback")].join("\n");
 }
 async function copyReport() {
   const text = buildReportText();
