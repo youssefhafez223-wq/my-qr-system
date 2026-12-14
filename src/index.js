@@ -89,8 +89,15 @@ export class LoginRateLimiter extends DurableObject {
 
 
 function smartReviewPage(code, destinationUrl) {
-  const safeCode = JSON.stringify(code);
-  const safeDestination = JSON.stringify(destinationUrl);
+  // Escape HTML-significant characters before embedding database values in an inline script.
+  const safeCode = JSON.stringify(code).replace(/[<>&\u2028\u2029]/g, char => ({
+    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
+    "\u2028": "\\u2028", "\u2029": "\\u2029"
+  })[char]);
+  const safeDestination = JSON.stringify(destinationUrl).replace(/[<>&\u2028\u2029]/g, char => ({
+    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026",
+    "\u2028": "\\u2028", "\u2029": "\\u2029"
+  })[char]);
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>قيّم تجربتك</title>
   <style>
   *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#101014;color:#fff;font-family:Arial,sans-serif;display:grid;place-items:center;padding:20px}
