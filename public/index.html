@@ -1555,7 +1555,7 @@ async function loadReports() {
     summary.innerHTML = '<div class="statCard"><div><strong>' + totalScans.toLocaleString() + '</strong><span>Scans counted</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.total + '</strong><span>Private feedback</span></div></div><div class="statCard"><div><strong>' + reportData.feedback.unread + '</strong><span>Unread feedback</span></div></div>';
     const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00 (" + reportData.busiest_hour.scans + ")" : "No data";
     const day = reportData.busiest_day ? reportData.busiest_day.day + " (" + reportData.busiest_day.scans + ")" : "No data";
-    details.innerHTML = '<div class="panel"><p>Busiest hour (Cairo): <strong>' + hour + '</strong></p><p>Busiest day: <strong>' + day + '</strong></p><p>Time zone: Africa/Cairo</p></div><div id="reportQrTable" style="overflow-x:auto"></div>';
+    details.innerHTML = '<div class="panel"><p>Busiest hour (Cairo): <strong>' + hour + '</strong></p><p>Busiest day: <strong>' + day + '</strong></p><p>Time zone: Africa/Cairo</p></div><h3>Shop Summary</h3><div id="reportShopTable" style="overflow-x:auto"></div><h3 style="margin-top:20px">QR Breakdown</h3><div id="reportQrTable" style="overflow-x:auto"></div>';
     renderReportRows();
     document.getElementById("reportMessage").textContent = "Report built from " + reportData.scan_rows_counted.toLocaleString() + " most recent scan records.";
   } catch (e) { document.getElementById("reportMessage").textContent = e.message; }
@@ -1563,6 +1563,10 @@ async function loadReports() {
 function renderReportRows() {
   if (!reportData) return;
   const query = (document.getElementById("reportSearch")?.value || "").trim().toLowerCase();
+  const shops = (reportData.shop_stats || []).filter(item => item.shop_name.toLowerCase().includes(query)).map(item =>
+    '<tr><td>' + escapeFeedbackText(item.shop_name) + '</td><td>' + item.qr_count + '</td><td>' + item.scans.toLocaleString() + '</td><td>' + item.feedback + '</td></tr>'
+  ).join("");
+  document.getElementById("reportShopTable").innerHTML = '<table class="detailTable"><thead><tr><th>Shop</th><th>QR Codes</th><th>Scans</th><th>Feedback</th></tr></thead><tbody>' + shops + '</tbody></table>';
   const rows = reportData.qr_stats.filter(item => [item.title,item.code,item.shop_name].join(" ").toLowerCase().includes(query)).map(item => {
     const feedbackCount = Number(reportData.feedback.by_code?.[item.code] || 0);
     return '<tr><td>' + escapeFeedbackText(item.title) + '</td><td>' + escapeFeedbackText(item.code) + '</td><td>' + escapeFeedbackText(item.shop_name || "—") + '</td><td>' + item.scans.toLocaleString() + '</td><td>' + feedbackCount + '</td></tr>';
@@ -1575,7 +1579,7 @@ function buildReportText() {
   const totalScans = reportData.qr_stats.reduce((sum, item) => sum + item.scans, 0);
   const hour = reportData.busiest_hour ? String(reportData.busiest_hour.hour).padStart(2,"0") + ":00" : "No data";
   const day = reportData.busiest_day?.day || "No data";
-  return ["QROMA Report","Total scans counted: " + totalScans,"Busiest hour (Cairo): " + hour,"Busiest day: " + day,"Private feedback: " + reportData.feedback.total,"Unread feedback: " + reportData.feedback.unread,"","QR breakdown:",...reportData.qr_stats.map(item => item.title + " (" + item.code + "): " + item.scans + " scans, " + (reportData.feedback.by_code?.[item.code] || 0) + " feedback")].join("\n");
+  return ["QROMA Report","Total scans counted: " + totalScans,"Busiest hour (Cairo): " + hour,"Busiest day: " + day,"Private feedback: " + reportData.feedback.total,"Unread feedback: " + reportData.feedback.unread,"","QR breakdown:","","Shop Summary:",...(reportData.shop_stats || []).map(item => item.shop_name + ": " + item.scans + " scans, " + item.feedback + " feedback"),"","QR breakdown:",...reportData.qr_stats.map(item => item.title + " (" + item.code + "): " + item.scans + " scans, " + (reportData.feedback.by_code?.[item.code] || 0) + " feedback")].join("\n");
 }
 async function copyReport() {
   const text = buildReportText();
