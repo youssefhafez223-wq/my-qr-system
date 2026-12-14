@@ -195,7 +195,7 @@ export default {
         if (!/^[a-zA-Z0-9_-]+$/.test(code)) return json({ error: "كود QR غير صالح" }, 400);
         if (![1, 2].includes(rating)) return json({ error: "التقييم غير صالح" }, 400);
         if (!message || message.length > 3000) return json({ error: "اكتب ملاحظتك (حتى 3000 حرف)" }, 400);
-        const supabaseUrl = env.SUPABASE_URL?.replace(/\\/+$/, "");
+        const supabaseUrl = env.SUPABASE_URL ? env.SUPABASE_URL.replace(/\/+$/, "") : "";
         if (!supabaseUrl || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "الخدمة غير متاحة حالياً" }, 503);
         const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json", Accept: "application/json" };
         const qrResponse = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=code,is_active,smart_review_enabled,review_alert_email&deleted_at=is.null&limit=1`, { headers });
@@ -220,7 +220,7 @@ export default {
                 from: env.RESEND_FROM_EMAIL || "QROMA <onboarding@resend.dev>",
                 to: [qr.review_alert_email],
                 subject: "New private QROMA feedback",
-                text: `QR: ${code}\\nRating: ${rating}/5\\nName: ${customerName || "-"}\\nPhone: ${customerPhone || "-"}\\nMessage: ${message}`
+                text: `QR: ${code}\nRating: ${rating}/5\nName: ${customerName || "-"}\nPhone: ${customerPhone || "-"}\nMessage: ${message}`
               })
             });
             if (!emailResponse.ok) console.error("Resend alert failed:", emailResponse.status, await emailResponse.text());
@@ -389,7 +389,7 @@ export default {
           const body = await request.json();
           if (typeof body.enabled !== "boolean") return json({ error: "Invalid Smart Review state" }, 400);
           const email = String(body.review_alert_email || "").trim();
-          if (email && (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return json({ error: "Enter a valid alert email" }, 400);
+          if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return json({ error: "Enter a valid alert email" }, 400);
           const check = await fetch(`${supabaseUrl}/rest/v1/qr_codes?code=eq.${encodeURIComponent(code)}&select=is_locked&deleted_at=is.null&limit=1`, { headers });
           if (!check.ok) return json({ error: "Could not verify QR code" }, 502);
           const rows = await check.json();
