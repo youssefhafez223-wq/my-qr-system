@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS public.qroma_feedback (
 
 CREATE INDEX IF NOT EXISTS qroma_feedback_code_created_idx
   ON public.qroma_feedback (code, created_at DESC);
+CREATE INDEX IF NOT EXISTS qroma_feedback_created_idx
+  ON public.qroma_feedback (created_at DESC);
 CREATE INDEX IF NOT EXISTS qroma_feedback_unread_idx
   ON public.qroma_feedback (created_at DESC)
   WHERE is_read = false;
