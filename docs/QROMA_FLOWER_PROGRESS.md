@@ -157,3 +157,7 @@ All Food styles and public/food assets were deleted at the user's request. Only 
 - Edit QR now has the same Smart review + alert fields. QR-level settings win over the shop's.
 - Feedback panel groups by shop/QR; one button sends all unsent complaints in a single WhatsApp message and marks them sent.
 - Auto-send on arrival still needs a provider (email via RESEND_API_KEY works; WhatsApp/SMS needs Twilio/Meta).
+
+## Shop report + single-flow polish (Dec 14)
+- `GET /api/report/<shopId>?days=30`: QR count, scans, busiest hour/day (Cairo time), per-QR scans, feedback count/avg. Dashboard: "Report" button per shop with Copy and WhatsApp send.
+- Rating page: preconnect to the destination, `location.replace` so Back doesn't return to the stars page.

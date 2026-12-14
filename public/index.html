@@ -1444,6 +1444,36 @@ async function sendFeedbackGroup(i) {
 async function markFeedback(id, read) { try { await api("/api/feedback/" + id, "PATCH", { is_read: read }); openFeedback(); } catch (e) { alert(e.message); } }
 async function deleteFeedback(id) { if (!confirm("Delete this feedback?")) return; try { await api("/api/feedback/" + id, "DELETE"); openFeedback(); } catch (e) { alert(e.message); } }
 
+async function openShopReport(shop) {
+  let r;
+  try { r = await api("/api/report/" + encodeURIComponent(shop.id) + "?days=30"); } catch (e) { return alert(e.message); }
+  const hh = h => String(h).padStart(2, "0") + ":00";
+  const lines = [
+    "📊 " + r.shop + " - last " + r.days + " days",
+    "QR codes: " + r.qr_count,
+    "Total scans: " + r.total_scans,
+    r.peak_hour !== null ? "Busiest hour: " + hh(r.peak_hour) + "–" + hh((r.peak_hour + 1) % 24) : "Busiest hour: -",
+    "Busiest day: " + (r.peak_day || "-"),
+    "Last scan: " + (r.last_scan ? new Date(r.last_scan).toLocaleString() : "-"),
+    "Private feedback: " + r.feedback_count + (r.feedback_avg ? " (avg " + r.feedback_avg + "/5)" : "")
+  ];
+  r.per_qr.forEach(q => lines.push("• " + (q.title || q.code) + ": " + q.scans));
+  const text = lines.join("\n");
+  const old = document.getElementById("reportOverlay"); if (old) old.remove();
+  const ov = document.createElement("div");
+  ov.id = "reportOverlay"; ov.className = "editQrOverlay open";
+  const m = document.createElement("div"); m.className = "editQrModal";
+  const pre = document.createElement("pre"); pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0"; pre.textContent = text;
+  const acts = document.createElement("div"); acts.className = "modalActions";
+  const close = document.createElement("button"); close.className = "secondary"; close.textContent = "Close"; close.onclick = () => ov.remove();
+  const copy = document.createElement("button"); copy.className = "secondary"; copy.textContent = "Copy";
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(text); copy.textContent = "Copied ✓"; } catch { alert("Copy failed"); } };
+  const wa = document.createElement("a"); wa.className = "primary"; wa.style.cssText = "padding:10px 14px;text-decoration:none;border-radius:10px";
+  wa.target = "_blank"; wa.rel = "noopener"; wa.textContent = "Send to owner (WhatsApp)";
+  wa.href = "https://wa.me/" + String(shop.alert_phone || shop.phone || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(text);
+  acts.append(close, copy, wa); m.append(pre, acts); ov.append(m); document.body.append(ov);
+}
+
 async function openShops() {
   showSection("shopsPanel");
   await loadShops();
@@ -1510,6 +1540,10 @@ async function loadShops() {
       edit.disabled = !!shop.is_locked;
       edit.title = shop.is_locked ? "Unlock this shop to edit it" : "Edit shop";
       edit.onclick = () => editShop(shop);
+      const report = document.createElement("button");
+      report.className = "secondary";
+      report.textContent = "Report";
+      report.onclick = () => openShopReport(shop);
       const remove = document.createElement("button");
       remove.className = "danger";
       remove.textContent = "Remove";
@@ -1529,7 +1563,7 @@ async function loadShops() {
       lock.title = shop.is_locked ? "Unlock shop" : "Lock shop";
       lock.setAttribute("aria-label", lock.title);
       lock.onclick = () => setShopLock(shop.id, !!shop.is_locked);
-      actions.append(generate, edit, remove, toggle, lock);
+      actions.append(generate, edit, report, remove, toggle, lock);
       row.append(name, address, phone, url, actions);
       list.appendChild(row);
     });

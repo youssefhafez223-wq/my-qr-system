@@ -940,6 +940,50 @@ export default {
       }
 
       // Admin-only scan history, newest records first.
+      // Per-shop statistics report (shareable with the shop owner).
+      if (url.pathname.startsWith("/api/report/") && request.method === "GET") {
+        try {
+          const id = decodeURIComponent(url.pathname.slice("/api/report/".length));
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid shop ID" }, 400);
+          const days = Math.min(365, Math.max(1, Number(url.searchParams.get("days")) || 30));
+          const shopRows = await (await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${id}&select=name&limit=1`, { headers })).json();
+          if (!shopRows[0]) return json({ error: "Shop not found" }, 404);
+          const qrs = await (await fetch(`${supabaseUrl}/rest/v1/qr_codes?store_id=eq.${id}&select=code,title`, { headers })).json();
+          const codes = qrs.map(q => q.code);
+          const since = new Date(Date.now() - days * 86400000).toISOString();
+          let scans = [];
+          if (codes.length) {
+            const list = codes.map(c => `"${c}"`).join(",");
+            const r = await fetch(`${supabaseUrl}/rest/v1/qr_scans?code=in.(${list})&scanned_at=gte.${encodeURIComponent(since)}&select=code,scanned_at&order=scanned_at.desc&limit=10000`, { headers });
+            if (r.ok) scans = await r.json();
+          }
+          const fbRes = await fetch(`${supabaseUrl}/rest/v1/feedback?store_id=eq.${id}&created_at=gte.${encodeURIComponent(since)}&select=rating`, { headers });
+          const fb = fbRes.ok ? await fbRes.json() : [];
+          const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hour12: false });
+          const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "long" });
+          const hours = Array(24).fill(0), weekdays = {}, perQr = {};
+          scans.forEach(sc => {
+            const d = new Date(sc.scanned_at);
+            hours[Number(hourFmt.format(d)) % 24]++;
+            const w = dayFmt.format(d); weekdays[w] = (weekdays[w] || 0) + 1;
+            perQr[sc.code] = (perQr[sc.code] || 0) + 1;
+          });
+          const peakHour = hours.indexOf(Math.max(...hours));
+          const peakDay = Object.entries(weekdays).sort((x, y) => y[1] - x[1])[0];
+          return json({
+            shop: shopRows[0].name, days, qr_count: codes.length, total_scans: scans.length,
+            last_scan: scans[0] ? scans[0].scanned_at : null,
+            peak_hour: scans.length ? peakHour : null, peak_day: peakDay ? peakDay[0] : null,
+            hours, per_qr: qrs.map(q => ({ code: q.code, title: q.title, scans: perQr[q.code] || 0 })),
+            feedback_count: fb.length,
+            feedback_avg: fb.length ? Math.round(fb.reduce((t, x) => t + x.rating, 0) / fb.length * 10) / 10 : null
+          });
+        } catch (error) {
+          console.error("Report failed:", error);
+          return json({ error: "Could not build report" }, 502);
+        }
+      }
+
       if (url.pathname === "/api/scans/history" && request.method === "GET") {
         try {
           const requested = Number(url.searchParams.get("limit") || 100);
@@ -1058,7 +1102,7 @@ export default {
 function ratingPage(shopName, code, destination) {
   const data = JSON.stringify({ code, destination }).replace(/</g, "\\u003c");
   const name = String(shopName || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title>
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><link rel="preconnect" href="${new URL(destination).origin}">
 <style>body{margin:0;font-family:system-ui,sans-serif;background:#f6f7fb;color:#1c1f2a;display:flex;min-height:100vh;align-items:center;justify-content:center}
 .c{background:#fff;border-radius:20px;padding:28px 22px;width:min(92vw,400px);text-align:center;box-shadow:0 8px 30px #0001}
 h1{font-size:22px;margin:0 0 6px}p{color:#667;margin:6px 0 16px}
@@ -1073,7 +1117,7 @@ textarea,input{width:100%;box-sizing:border-box;border:1px solid #d5d8e0;border-
 <script>const D=${data};let r=0;const st=document.getElementById("st");
 for(let i=1;i<=5;i++){const b=document.createElement("button");b.textContent="★";b.setAttribute("aria-label",i+" stars");
 b.onclick=()=>{r=i;[...st.children].forEach((x,j)=>x.classList.toggle("on",j<i));
-setTimeout(()=>{if(i>=4){location.href=D.destination}else{document.getElementById("a").classList.add("hide");document.getElementById("f").classList.remove("hide")}},350)};st.appendChild(b)}
+setTimeout(()=>{if(i>=4){location.replace(D.destination)}else{document.getElementById("a").classList.add("hide");document.getElementById("f").classList.remove("hide")}},350)};st.appendChild(b)}
 document.getElementById("go").onclick=async()=>{const g=document.getElementById("go");g.disabled=true;
 try{const x=await fetch("/feedback-submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:D.code,rating:r,message:document.getElementById("m").value,contact:document.getElementById("t").value})});
 if(!x.ok)throw 0;document.getElementById("f").classList.add("hide");document.getElementById("d").classList.remove("hide")}catch(e){g.disabled=false;alert("حصلت مشكلة، حاول تاني")}}</script></body></html>`;
